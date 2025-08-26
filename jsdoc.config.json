@@ -1,0 +1,78 @@
+{
+  "tags": {
+    "allowUnknownTags": false,
+    "dictionaries": ["jsdoc", "closure"]
+  },
+  "source": {
+    "include": [
+      "src",
+      "README.md"
+    ],
+    "exclude": [
+      "node_modules",
+      "src/**/*.test.ts",
+      "src/**/*.test.tsx",
+      "src/**/*.spec.ts",
+      "src/**/*.spec.tsx",
+      "src/**/__tests__/**",
+      "src/**/__mocks__/**"
+    ],
+    "includePattern": "\\.(jsx?|tsx?)$",
+    "excludePattern": "(node_modules/|docs/|coverage/|dist/|build/)"
+  },
+  "plugins": [
+    "plugins/markdown",
+    "node_modules/better-docs/typescript",
+    "node_modules/better-docs/category"
+  ],
+  "templates": {
+    "cleverLinks": true,
+    "monospaceLinks": true,
+    "useLongnameInNav": false,
+    "showInheritedInNav": true,
+    "default": {
+      "outputSourceFiles": true,
+      "includeDate": false,
+      "staticFiles": {
+        "include": [
+          "./docs/assets"
+        ]
+      }
+    },
+    "better-docs": {
+      "name": "Trip Sync v2 Documentation",
+      "title": "Trip Sync v2 API Documentation",
+      "css": "docs/assets/custom.css",
+      "trackingCode": "",
+      "hideGenerator": false,
+      "navLinks": [
+        {
+          "label": "GitHub",
+          "href": "https://github.com/yourusername/tripV2"
+        },
+        {
+          "label": "Standards",
+          "href": "https://github.com/yourusername/tripV2/blob/main/docs/architecture/coding-standards-v2.md"
+        }
+      ]
+    }
+  },
+  "opts": {
+    "destination": "./docs/api",
+    "encoding": "utf8",
+    "private": false,
+    "recurse": true,
+    "readme": "./README.md",
+    "template": "node_modules/better-docs",
+    "tutorials": "./docs/tutorials",
+    "verbose": false
+  },
+  "markdown": {
+    "parser": "gfm",
+    "hardwrap": false,
+    "idInHeadings": true
+  },
+  "typescript": {
+    "configFile": "./tsconfig.json"
+  }
+}
