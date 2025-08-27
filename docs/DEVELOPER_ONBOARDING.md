@@ -281,6 +281,132 @@ function TripList() {
 }
 ```
 
+### 4. Travel Logistics API Integration
+
+Trip Sync v2 includes comprehensive travel logistics APIs. Here's how to integrate them:
+
+```typescript
+// 1. Travel Logistics Types (src/api/travel-logistics/types.ts)
+export interface Flight {
+  id: string;
+  tripId: string;
+  airline: string;
+  flightNumber: string;
+  confirmationNumber?: string;
+  departureAirport: string;
+  arrivalAirport: string;
+  departureTime: string;
+  arrivalTime: string;
+  status: FlightStatus;
+  cost?: number;
+  currency?: string;
+  boardingPassUrl?: string;
+  ticketUrl?: string;
+}
+
+export enum FlightStatus {
+  SCHEDULED = 'SCHEDULED',
+  DELAYED = 'DELAYED', 
+  CANCELLED = 'CANCELLED',
+  BOARDING = 'BOARDING',
+  DEPARTED = 'DEPARTED',
+  ARRIVED = 'ARRIVED'
+}
+
+// 2. Travel Logistics API Hooks (src/api/travel-logistics/use-flights.ts)
+import { createQuery, createMutation } from 'react-query-kit';
+import { client } from '@/api/common/client';
+import type { Flight, CreateFlightRequest } from './types';
+
+export const useFlights = createQuery({
+  queryKey: ['flights'],
+  fetcher: ({ queryKey }) => {
+    const [, { tripId }] = queryKey;
+    return client.get<Flight[]>(`/flights?tripId=${tripId}`).then(res => res.data);
+  },
+});
+
+export const useCreateFlight = createMutation({
+  mutationFn: (data: CreateFlightRequest) => 
+    client.post<Flight>('/flights', data).then(res => res.data),
+  onSuccess: (data) => {
+    queryClient.invalidateQueries({ queryKey: ['flights'] });
+    queryClient.invalidateQueries({ queryKey: ['trips', data.tripId] });
+  },
+});
+
+export const useUpdateFlightStatus = createMutation({
+  mutationFn: ({ id, status }: { id: string; status: FlightStatus }) =>
+    client.put<Flight>(`/flights/${id}`, { status }).then(res => res.data),
+  onSuccess: () => {
+    queryClient.invalidateQueries({ queryKey: ['flights'] });
+  },
+});
+
+// 3. Real-time Integration (src/hooks/use-trip-realtime.ts)
+export function useTripRealtime(tripId: string) {
+  const queryClient = useQueryClient();
+  
+  useEffect(() => {
+    if (!tripId) return;
+
+    const unsubscribe = realtimeService.subscribeTripUpdates(tripId, {
+      onFlightCreated: (flight) => {
+        queryClient.setQueryData(
+          ['flights', { tripId }],
+          (old: Flight[] = []) => [...old, flight]
+        );
+        
+        showToast({
+          type: 'success',
+          title: 'Flight Added',
+          message: `${flight.airline} ${flight.flightNumber} added`
+        });
+      },
+      
+      onFlightStatusChanged: ({ flightId, status }) => {
+        queryClient.setQueryData(
+          ['flights', { tripId }],
+          (old: Flight[] = []) =>
+            old.map(f => f.id === flightId ? { ...f, status } : f)
+        );
+        
+        if (status === 'DELAYED') {
+          showToast({
+            type: 'warning',
+            title: 'Flight Delayed',
+            message: 'Check flight details for updates'
+          });
+        }
+      }
+    });
+
+    return unsubscribe;
+  }, [tripId, queryClient]);
+}
+
+// 4. Use in Travel Logistics Screen
+function FlightsScreen() {
+  const { id: tripId } = useLocalSearchParams<{ id: string }>();
+  const { data: flights, isLoading } = useFlights({ tripId });
+  const createFlight = useCreateFlight();
+  
+  // Enable real-time updates
+  useTripRealtime(tripId);
+  
+  if (isLoading) return <FlightsSkeleton />;
+  
+  return (
+    <View className="flex-1 p-4">
+      <Text className="text-2xl font-semibold mb-4">Flights</Text>
+      {flights?.map(flight => (
+        <FlightCard key={flight.id} flight={flight} />
+      ))}
+    </View>
+  );
+}
+```
+
 ## 📏 Coding Standards
 
 ### Quick Reference
@@ -396,6 +522,148 @@ describe('TripSync', () => {
 });
 ```
 
+### Testing Travel Logistics
+
+Examples for testing travel logistics features:
+
+```typescript
+// API Hook Tests
+describe('useFlights', () => {
+  beforeEach(() => {
+    queryClient.clear();
+  });
+
+  it('should fetch flights for a trip', async () => {
+    const mockFlights = [
+      {
+        id: '1',
+        tripId: 'trip-123',
+        airline: 'American Airlines',
+        flightNumber: 'AA123',
+        departureAirport: 'JFK',
+        arrivalAirport: 'LAX',
+        status: 'SCHEDULED'
+      }
+    ];
+
+    mockApiClient.get.mockResolvedValue({ data: mockFlights });
+
+    const { result } = renderHook(
+      () => useFlights({ tripId: 'trip-123' }),
+      { wrapper: createQueryWrapper() }
+    );
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+
+    expect(result.current.data).toEqual(mockFlights);
+    expect(mockApiClient.get).toHaveBeenCalledWith('/flights?tripId=trip-123');
+  });
+});
+
+// Component Tests  
+describe('FlightCard', () => {
+  const mockFlight = {
+    id: '1',
+    tripId: 'trip-123',
+    airline: 'American Airlines',
+    flightNumber: 'AA123',
+    departureAirport: 'JFK',
+    arrivalAirport: 'LAX',
+    departureTime: '2025-02-15T08:00:00Z',
+    arrivalTime: '2025-02-15T17:30:00Z',
+    status: 'SCHEDULED' as FlightStatus
+  };
+
+  it('should display flight information', () => {
+    const { getByText } = render(<FlightCard flight={mockFlight} />);
+    
+    expect(getByText('American Airlines')).toBeTruthy();
+    expect(getByText('AA123')).toBeTruthy();
+    expect(getByText('JFK')).toBeTruthy();
+    expect(getByText('LAX')).toBeTruthy();
+    expect(getByText('SCHEDULED')).toBeTruthy();
+  });
+
+  it('should handle flight status changes', () => {
+    const { getByText, rerender } = render(<FlightCard flight={mockFlight} />);
+    
+    expect(getByText('SCHEDULED')).toBeTruthy();
+    
+    // Update flight status
+    const updatedFlight = { ...mockFlight, status: 'DELAYED' as FlightStatus };
+    rerender(<FlightCard flight={updatedFlight} />);
+    
+    expect(getByText('DELAYED')).toBeTruthy();
+  });
+});
+
+// Real-time Tests
+describe('useTripRealtime', () => {
+  const mockTripId = 'trip-123';
+  
+  it('should update flights when real-time event received', async () => {
+    const mockRealtimeService = {
+      subscribeTripUpdates: jest.fn((tripId, handlers) => {
+        // Simulate flight created event
+        setTimeout(() => {
+          handlers.onFlightCreated({
+            id: '2',
+            airline: 'Delta',
+            flightNumber: 'DL456'
+          });
+        }, 100);
+        
+        return jest.fn(); // unsubscribe function
+      })
+    };
+
+    jest.spyOn(require('@/lib/realtime'), 'realtimeService', 'get')
+      .mockReturnValue(mockRealtimeService);
+
+    renderHook(() => useTripRealtime(mockTripId), {
+      wrapper: createQueryWrapper()
+    });
+
+    expect(mockRealtimeService.subscribeTripUpdates).toHaveBeenCalledWith(
+      mockTripId,
+      expect.objectContaining({
+        onFlightCreated: expect.any(Function),
+        onFlightStatusChanged: expect.any(Function)
+      })
+    );
+  });
+});
+
+// E2E Test Examples
+describe('Travel Logistics E2E', () => {
+  it('should create and display a flight', async () => {
+    // Navigate to trip
+    await element(by.text('Sample Trip')).tap();
+    
+    // Go to flights screen
+    await element(by.text('Flights')).tap();
+    
+    // Add new flight
+    await element(by.text('Add Flight')).tap();
+    
+    // Fill flight form
+    await element(by.id('airline-input')).typeText('American Airlines');
+    await element(by.id('flight-number-input')).typeText('AA123');
+    await element(by.id('departure-airport-input')).typeText('JFK');
+    await element(by.id('arrival-airport-input')).typeText('LAX');
+    
+    // Submit form
+    await element(by.text('Add Flight')).tap();
+    
+    // Verify flight appears in list
+    await expect(element(by.text('AA123'))).toBeVisible();
+    await expect(element(by.text('American Airlines'))).toBeVisible();
+  });
+});
+```
+
 ## 📝 Common Tasks
 
 ### Adding a New Screen
@@ -425,6 +693,59 @@ touch src/api/new-feature/use-new-feature.ts
 
 # 4. Export from index
 touch src/api/new-feature/index.ts
+```
+
+### Working with Travel Logistics APIs
+
+Trip Sync v2 includes 15 travel logistics endpoints for flights, transportation, and accommodations:
+
+```bash
+# Available API endpoints:
+# Flights
+GET    /api/v2/flights?tripId={uuid}&status={status}
+POST   /api/v2/flights
+GET    /api/v2/flights/{id}
+PUT    /api/v2/flights/{id}
+DELETE /api/v2/flights/{id}
+
+# Transportation
+GET    /api/v2/transportation?tripId={uuid}&type={type}
+POST   /api/v2/transportation
+GET    /api/v2/transportation/{id}
+PUT    /api/v2/transportation/{id}
+DELETE /api/v2/transportation/{id}
+
+# Accommodations
+GET    /api/v2/accommodations?tripId={uuid}&type={type}
+POST   /api/v2/accommodations
+GET    /api/v2/accommodations/{id}
+PUT    /api/v2/accommodations/{id}
+DELETE /api/v2/accommodations/{id}
+```
+
+#### Testing Travel Logistics APIs
+
+```bash
+# Test flight creation
+curl -X POST http://localhost:3000/api/v2/flights \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $JWT_TOKEN" \
+  -d '{
+    "tripId": "uuid",
+    "airline": "American Airlines", 
+    "flightNumber": "AA123",
+    "departureAirport": "JFK",
+    "arrivalAirport": "LAX",
+    "departureTime": "2025-02-15T08:00:00Z",
+    "arrivalTime": "2025-02-15T17:30:00Z",
+    "cost": 456.78,
+    "currency": "USD"
+  }'
+
+# Test real-time flight status updates
+# WebSocket connection to ws://localhost:3000
+# Subscribe to trip:{tripId} channel
+# Listen for flight:status_changed events
 ```
 
 ### Updating Dependencies
@@ -514,7 +835,11 @@ pnpm tsc --init
 ### Internal Documentation
 
 - [Architecture Overview](./architecture.md)
-- [API Documentation](./api-specifications-detailed.md)
+- [API Specifications](./architecture/16-api-specifications-detailed.md)
+- [Database Schemas](./architecture/17-database-schemas.md)
+- [Backend Services Architecture](./architecture/12-backend-services-architecture.md)
+- [Travel Logistics API Documentation](./API_DOCUMENTATION_UPDATE_TRAVEL_LOGISTICS.md)
+- [Phase 2 Frontend Integration Strategy](./PHASE_2_FRONTEND_INTEGRATION_STRATEGY.md)
 - [Coding Standards](./architecture/coding-standards.md)
 - [Testing Strategy](./architecture/06-testing-strategy.md)
 
@@ -547,6 +872,20 @@ Before submitting a PR, ensure:
 - [ ] PR description is complete
 - [ ] Requested reviews from team
 
+### Travel Logistics Specific Checklist
+
+When working on travel logistics features:
+
+- [ ] API integration uses TanStack Query patterns
+- [ ] Real-time updates properly implemented with useTripRealtime
+- [ ] Form validation includes travel-specific rules (IATA codes, date validation)
+- [ ] Status change notifications implemented
+- [ ] Error handling for travel API failures
+- [ ] Offline storage for critical travel data
+- [ ] Permission checks for trip access
+- [ ] Toast notifications for travel updates
+- [ ] E2E tests cover critical travel workflows
+
 ## 💡 Tips for Success
 
 1. **Ask Questions**: Don't hesitate to ask in Slack
@@ -567,6 +906,23 @@ Before submitting a PR, ensure:
 
 ---
 
+## ✈️ Travel Logistics Quick Start
+
+For developers working specifically on travel logistics features:
+
+1. **Review API Documentation**: Start with [API Specifications](./architecture/16-api-specifications-detailed.md) for all 15 travel endpoints
+2. **Study Integration Examples**: Check [Phase 2 Integration Strategy](./PHASE_2_FRONTEND_INTEGRATION_STRATEGY.md) for complete implementation patterns
+3. **Test Real-time Features**: Use WebSocket client to test flight status updates and notifications
+4. **Follow TanStack Query Patterns**: All travel APIs use consistent query hooks and caching strategies
+5. **Implement Error Handling**: Travel APIs require robust error handling for booking failures and status changes
+
+**Priority Development Areas:**
+- ✅ Phase 1: APIs Complete (15 endpoints live)
+- 🔄 Phase 2: Frontend Integration (in progress)
+- 🔜 Phase 3: Advanced Features (external integrations, AI recommendations)
+
+---
+
 Welcome to the team! We're excited to have you contribute to Trip Sync v2. 🎉
 
-*Last Updated: December 2024*
+*Last Updated: January 2025*

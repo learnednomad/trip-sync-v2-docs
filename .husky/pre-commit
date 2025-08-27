@@ -1,0 +1,36 @@
+#!/usr/bin/env sh
+. "$(dirname -- "$0")/_/husky.sh"
+
+# Run lint-staged for formatting and linting
+npx lint-staged
+
+# Run type checking
+echo "🔍 Running TypeScript type check..."
+pnpm type-check
+
+# Run tests for changed files
+echo "🧪 Running tests for changed files..."
+pnpm test --bail --findRelatedTests --passWithNoTests
+
+# Check for console.logs in staged files
+echo "🔍 Checking for console.logs..."
+FILES=$(git diff --cached --name-only --diff-filter=ACM | grep -E '\.(ts|tsx|js|jsx)$')
+if [ -n "$FILES" ]; then
+  if grep -H "console\.log" $FILES; then
+    echo "❌ Error: console.log found in staged files. Please remove them."
+    exit 1
+  fi
+fi
+
+# Validate JSDoc comments in staged files
+echo "📚 Validating JSDoc documentation..."
+if [ -n "$FILES" ]; then
+  npx eslint $FILES --rule 'jsdoc/require-jsdoc: error' --rule 'jsdoc/require-description: error' --max-warnings 0
+  if [ $? -ne 0 ]; then
+    echo "❌ Error: JSDoc validation failed. Please add proper documentation."
+    echo "💡 Tip: Run 'pnpm docs:validate' to see all JSDoc issues."
+    exit 1
+  fi
+fi
+
+echo "✅ Pre-commit checks passed!"

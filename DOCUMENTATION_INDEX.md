@@ -2,223 +2,158 @@
 
 ## 🚀 Quick Start
 
-**Infrastructure**: This project uses **Coolify** on a VPS with open-source solutions. See [Coolify Infrastructure Overview](./docs/architecture/00-coolify-infrastructure-overview.md) for the official approach.
+**Infrastructure**: This project uses **Coolify** on a VPS with open-source solutions. See [Infrastructure Architecture](./docs/architecture/infrastructure.md) for the complete infrastructure approach.
 
 **Current Status**: Epic 1 (Foundation & Core Trip Management) is in progress. Mobile app foundation is complete.
 
 ## 🎯 Project Overview
 
 Trip Sync v2 is a comprehensive travel management platform featuring:
-- **Mobile App**: React Native/Expo with TypeScript
+- **Mobile App**: React Native/Expo with TypeScript ([Architecture](./docs/architecture/11-mobile-architecture.md))
 - **Web App**: Next.js public-facing site
-- **Admin Dashboard**: Next.js multi-tenant system
-- **Backend API**: Hono + Prisma with PostgreSQL
-- **Infrastructure**: Self-hosted on Coolify VPS
+- **Admin Dashboard**: Next.js multi-tenant system  
+- **Backend API**: Hono + Prisma with PostgreSQL ([Architecture](./docs/architecture/backend-architecture.md))
+- **Infrastructure**: Self-hosted on Coolify VPS ([Architecture](./docs/architecture/infrastructure.md))
 
 **Monthly Cost**: $8-22/month (95% reduction using Coolify)
 
 ## 📋 Product Requirements
 
 ### Core Documents
-- [Master PRD Index](./docs/prd/index.md) - Complete requirements
+- **[Master PRD Index](./docs/prd/index.md)** - Complete requirements overview
 - [Goals & Background](./docs/prd/goals-and-background-context.md)
 - [Functional Requirements](./docs/prd/requirements.md)
 - [UI/UX Design Goals](./docs/prd/user-interface-design-goals.md)
 - [Technical Assumptions](./docs/prd/technical-assumptions.md)
 
-### Current Epics
-1. [Authentication & User Management](./docs/prd/epic-1-authentication-user-management.md)
-2. [Trip Planning & Collaboration](./docs/prd/epic-2-trip-planning-collaboration.md)
-3. [Travel Documentation & Visa](./docs/prd/epic-3-travel-documentation-visa.md)
-4. [Financial Management](./docs/prd/epic-4-financial-management.md)
-5. [Cultural & Local Intelligence](./docs/prd/epic-5-cultural-local-intelligence.md)
-6. [Maps & Navigation](./docs/prd/epic-6-maps-navigation.md)
-7. [Booking & Travel Services](./docs/prd/epic-7-booking-travel-services.md)
-8. [Safety & Emergency Support](./docs/prd/epic-8-safety-emergency.md)
-9. [Social Features & Communication](./docs/prd/epic-9-social-communication.md)
-10. [Offline & Sync Infrastructure](./docs/prd/epic-10-offline-sync-infrastructure.md)
-11. [Analytics & Admin Dashboard](./docs/prd/epic-11-analytics-admin-dashboard.md)
+### Current Epics (GitHub Aligned)
+1. [Authentication & User Management](./docs/prd/epic-1-authentication-user-management.md) - GitHub Epic #6
+2. [Trip Planning & Collaboration](./docs/prd/epic-2-trip-planning-collaboration.md) - GitHub Epic #7  
+3. [Travel Documentation & Visa](./docs/prd/epic-3-travel-documentation-visa.md) - GitHub Epic #11
+4. [Financial Management](./docs/prd/epic-4-financial-management.md) - GitHub Epic #13
+5. [Cultural & Local Intelligence](./docs/prd/epic-5-cultural-local-intelligence.md) - GitHub Epic #12
+6. [Maps & Navigation](./docs/prd/epic-6-maps-navigation.md) - GitHub Epic #15
+7. [Booking & Travel Services](./docs/prd/epic-7-booking-travel-services.md) - GitHub Epic #16
+8. [Safety & Emergency Support](./docs/prd/epic-8-safety-emergency.md) - GitHub Epic #17
+9. [Social Features & Communication](./docs/prd/epic-9-social-communication.md) - GitHub Epic #14
+10. [Offline & Sync Infrastructure](./docs/prd/epic-10-offline-sync-infrastructure.md) - GitHub Epic #18
+11. [Analytics & Admin Dashboard](./docs/prd/epic-11-analytics-admin-dashboard.md) - GitHub Epic #19
+
+### Legacy Documentation (Archived)
+- [Epic 1: Foundation & Core Trip Management](./docs/prd/epic-1-foundation-core-trip-management.md) - Legacy planning document
 
 ## 🏗️ Architecture Documentation
 
-### 🔴 Critical - Start Here
-- **[00 - Coolify Infrastructure Overview](./docs/architecture/00-coolify-infrastructure-overview.md)** ⭐ **READ FIRST**
-  - Official infrastructure approach using Coolify VPS
-  - Replaces all cloud-native references in other docs
-  - Cost: $8-22/month vs $145-345/month
+### Core System Architecture
+- **[Backend Architecture](./docs/architecture/backend-architecture.md)** ⭐ **Consolidated Backend Services**
+  - Monolithic API with domain separation  
+  - Supabase + Hono stack with clean abstractions
+  - Authentication, real-time, and background processing
 
-### Core Architecture
-- [05 - API Specification](./docs/architecture/05-api-specification.md)
-- [06 - Testing Strategy](./docs/architecture/06-testing-strategy.md)
-- [07 - Security Architecture](./docs/architecture/07-security-architecture.md)
-- [08 - Infrastructure & Deployment](./docs/architecture/08-infrastructure-deployment.md)
-- [09 - Performance Optimization](./docs/architecture/09-performance-optimization.md)
-- [10 - Monitoring & Observability](./docs/architecture/10-monitoring-observability.md)
+- **[Infrastructure Architecture](./docs/architecture/infrastructure.md)** ⭐ **Deployment & Operations**
+  - Coolify self-hosted platform configuration
+  - Monitoring, scaling, and security setup
+  - Cost optimization and maintenance procedures
 
-### Service Architecture
-- [11 - Mobile App Architecture](./docs/architecture/11-mobile-architecture.md)
-- [12 - Backend Services](./docs/architecture/12-backend-services-architecture.md)
-- [13 - Authentication Service](./docs/architecture/13-auth-service-architecture.md)
-- [14 - Trip Service](./docs/architecture/14-trip-service-architecture.md)
-- [15 - Sync Service](./docs/architecture/15-sync-service-architecture.md)
+- **[Mobile Architecture](./docs/architecture/11-mobile-architecture.md)** ⭐ **Mobile App**
+  - React Native/Expo with TypeScript
+  - State management and offline-first patterns
+  - Authentication and API integration
 
-### Data & API
-- [16 - API Specifications Detailed](./docs/architecture/16-api-specifications-detailed.md)
-- [17 - Database Schemas](./docs/architecture/17-database-schemas.md)
-- [18 - Infrastructure as Code](./docs/architecture/18-infrastructure-as-code.md)
+### Specialized Architecture
+- [Database Schemas](./docs/architecture/17-database-schemas.md)
+- [API Specifications](./docs/architecture/16-api-specifications-detailed.md)
+- [Tech Stack Decisions](./docs/architecture/TECH_STACK_DECISION.md)
+- [Coding Standards v2](./docs/architecture/coding-standards-v2.md)
 
-### Application Architecture
-- [19 - Web Application](./docs/architecture/19-web-application-architecture.md)
-- [20 - Admin Dashboard](./docs/architecture/20-admin-dashboard-architecture.md)
-- [21 - Real-time WebSocket](./docs/architecture/21-realtime-websocket-architecture.md)
-
-### Infrastructure Services
-- [22 - File Storage & CDN](./docs/architecture/22-file-storage-cdn-architecture.md)
-- [23 - Background Jobs](./docs/architecture/23-background-jobs-architecture.md)
-- [24 - Notification System](./docs/architecture/24-notification-system-architecture.md)
-- [25 - Payment & Billing](./docs/architecture/25-payment-billing-architecture.md)
-
-### Advanced Features
-- [26 - AI/ML Integration](./docs/architecture/26-ai-ml-integration-architecture.md)
-- [27 - Third-Party Integrations](./docs/architecture/27-third-party-integrations-architecture.md)
-- [28 - DevOps & CI/CD](./docs/architecture/28-devops-cicd-architecture.md)
-
-### Standards & Principles
+### Supporting Documentation
 - [Architecture Principles](./docs/architecture/ARCHITECTURE_PRINCIPLES.md)
-- [Coding Standards](./docs/architecture/coding-standards-v2.md)
-- [Tech Stack Decision](./docs/architecture/TECH_STACK_DECISION.md)
+- [Architecture Diagrams](./docs/architecture/ARCHITECTURE_DIAGRAMS.md)
+- [Source Tree Structure](./docs/architecture/source-tree.md)
 
-## 🛠️ Development
+## 📖 Development Stories
 
-### Getting Started
-- [Developer Onboarding](./docs/DEVELOPER_ONBOARDING.md)
-- [Code Review Guidelines](./docs/CODE_REVIEW_GUIDELINES.md)
-- [Dependency Update Policy](./docs/DEPENDENCY_UPDATE_POLICY.md)
-- [JSDoc Setup](./docs/JSDOC_SETUP.md)
+### Epic 1 - Foundation Stories
+- [Story 1.1: Project Foundation](./docs/stories/epic-1-story-1.1-project-foundation.md)
+- [Story 1.1: Supabase Infrastructure Setup](./docs/stories/epic-1-story-1.1-supabase-infrastructure-setup.md)
+- [Story 1.2: Hono API Authentication](./docs/stories/epic-1-story-1.2-hono-api-authentication.md)
+- [Story 1.3: Core Trip Management](./docs/stories/epic-1-story-1.3-core-trip-management.md)
+- [Story 1.4: Mobile API Integration](./docs/stories/epic-1-story-1.4-mobile-api-integration.md)
 
-### Implementation Guides
+## 🔧 Implementation Guides
+
+### Setup & Configuration
 - [Supabase Setup Guide](./docs/implementation/01-supabase-setup-guide.md)
 - [Abstraction Layer Examples](./docs/implementation/02-abstraction-layer-examples.md)
 - [Domain Module Structure](./docs/implementation/03-domain-module-structure.md)
 - [Prisma Migration Guide](./docs/implementation/04-prisma-migration-guide.md)
 
-### Project Management
-- [GitHub Kanban Documentation](./docs/GITHUB_KANBAN_DOCUMENTATION.md)
-- [Epic Realignment Mapping](./docs/prd/EPIC_REALIGNMENT_MAPPING.md)
+### Development Patterns
+- [Repository Pattern Guide](./docs/implementation/05-repository-pattern-guide.md)
+- [Service Layer Architecture](./docs/implementation/06-service-layer-architecture-guide.md)
+- [Event-Driven Architecture](./docs/implementation/07-event-driven-architecture-guide.md)
+- [Caching Strategy Guide](./docs/implementation/08-caching-strategy-guide.md)
 
-## 📁 Project Structure
+### Operations & Testing
+- [Database Optimization](./docs/implementation/09-database-optimization-guide.md)
+- [Monitoring & Observability](./docs/implementation/10-monitoring-observability-guide.md)
+- [Security Implementation](./docs/implementation/11-security-implementation-guide.md)
+- [Testing Strategy Guide](./docs/implementation/12-testing-strategy-guide.md)
+- [Rollback Procedures](./docs/implementation/13-rollback-procedures.md)
+- [Backend Testing & Validation](./docs/implementation/14-backend-testing-validation.md)
 
-```
-/tripV2/
-├── trip-sync-mobile-v2/     # Mobile app (React Native/Expo)
-│   ├── src/                 # Source code
-│   ├── README.md           # Mobile-specific docs
-│   └── ARCHITECTURE.md     # Mobile architecture
-│
-├── trip-sync-saas-v2/       # Backend & web (planned)
-│   ├── packages/
-│   │   ├── api/            # Hono API server
-│   │   ├── web/            # Next.js public site
-│   │   ├── admin/          # Next.js admin dashboard
-│   │   └── shared/         # Shared utilities
-│   └── docker-compose.yml  # Coolify deployment
-│
-└── docs/                    # Master documentation
-    ├── architecture/        # Technical architecture
-    ├── prd/                # Product requirements
-    └── implementation/     # Implementation guides
-```
+## 🔍 Quality Assurance
 
-## 🚀 Technology Stack
+### Validation Reports
+- [PO Master Checklist Report](./docs/qa/po-master-checklist-validation-report.md)
+- [Flight Management Quality Assessment](./docs/qa/flight-management-quality-assessment.md)
 
-### Mobile Application
-- **Framework**: React Native 0.79.4 + Expo SDK 53
-- **State**: Zustand + TanStack Query
-- **UI**: NativeWind (Tailwind for RN)
-- **Navigation**: Expo Router
+### Quality Gates
+- [Backend Infrastructure Setup Gate](./docs/qa/gates/backend-1.1-supabase-infrastructure-setup.yml)
+- [Flight Management Review Gate](./docs/qa/gates/flight-management-review.yml)
 
-### Backend (Coolify-Hosted)
-- **Runtime**: Bun 1.x / Node.js 20
-- **API**: Hono + Prisma
-- **Database**: PostgreSQL 15 (self-hosted)
-- **Cache**: Redis 7 (self-hosted)
-- **Storage**: MinIO (self-hosted S3)
+## 👥 Team Documentation
 
-### Web Applications
-- **Framework**: Next.js 14+
-- **UI**: Tailwind CSS + Radix UI
-- **State**: TanStack Query + Zustand
+### Development Process
+- [Developer Onboarding](./docs/DEVELOPER_ONBOARDING.md)
+- [Code Review Guidelines](./docs/CODE_REVIEW_GUIDELINES.md)
+- [Dependency Update Policy](./docs/DEPENDENCY_UPDATE_POLICY.md)
 
-### Infrastructure (Coolify)
-- **Platform**: Coolify PaaS on VPS
-- **Proxy**: Traefik (built-in)
-- **SSL**: Let's Encrypt (automatic)
-- **Containers**: Docker Compose
-- **Monitoring**: Self-hosted stack
+### Tools & Setup  
+- [JSDoc Setup Guide](./docs/JSDOC_SETUP.md)
+- [Project CLAUDE.md](./CLAUDE.md) - AI Assistant Instructions
 
-### External Services (Free Tier)
-- **Email**: Resend (3K emails/month free)
-- **Push**: OneSignal (unlimited free)
-- **Analytics**: Umami/Plausible (self-hosted)
-- **Error Tracking**: GlitchTip (self-hosted)
+## 📊 Project Status
 
-## 💰 Cost Comparison
+### Current Phase
+- **Epic 1**: Foundation & Core Trip Management (In Progress)
+- **Infrastructure**: Coolify deployment configured
+- **Mobile**: React Native foundation complete
+- **Backend**: API architecture defined, implementation in progress
 
-### Coolify Approach (Current)
-- VPS: $7-21/month
-- Domain: $1/month
-- **Total: $8-22/month**
+### Next Steps
+1. Complete Epic 1 story implementation
+2. Deploy staging environment on Coolify
+3. Begin Epic 2 (Trip Planning & Collaboration)
+4. Implement comprehensive testing suite
 
-### Cloud-Native Approach (Avoided)
-- Supabase: $25/month
-- Vercel: $20/month
-- AWS/GCP: $50-100/month
-- Monitoring: $50-100/month
-- **Total: $145-345/month**
+## 🔄 Document Maintenance
 
-**Savings: 95% reduction in infrastructure costs**
+**Last Updated**: January 27, 2025  
+**Document Count**: ~85 files (consolidated from 206)  
+**Maintenance**: Monthly review of architecture decisions and implementation guides
 
-## 📊 Development Status
-
-### ✅ Completed
-- Mobile app foundation
-- Documentation structure
-- Coolify infrastructure design
-- Database schema design
-
-### 🔄 In Progress
-- Epic 1: Authentication system
-- Mobile app core features
-
-### 📅 Upcoming
-- Backend API implementation
-- Admin dashboard
-- Web application
-
-## 🔗 Quick Links
-
-### Mobile Development
-1. Read [Mobile Architecture](./docs/architecture/11-mobile-architecture.md)
-2. Check [Mobile README](./trip-sync-mobile-v2/README.md)
-3. Review [Epic 1 Stories](./docs/prd/epic-1-foundation-core-trip-management.md)
-
-### Backend Development
-1. Read [Coolify Infrastructure](./docs/architecture/00-coolify-infrastructure-overview.md)
-2. Review [Backend Architecture](./docs/architecture/12-backend-services-architecture.md)
-3. Check [Database Schemas](./docs/architecture/17-database-schemas.md)
-
-### Frontend Development
-1. Review [Web Architecture](./docs/architecture/19-web-application-architecture.md)
-2. Check [Admin Dashboard](./docs/architecture/20-admin-dashboard-architecture.md)
-3. Read [UI/UX Goals](./docs/prd/user-interface-design-goals.md)
-
-## 📌 Important Notes
-
-1. **Infrastructure**: Always refer to [Coolify Infrastructure Overview](./docs/architecture/00-coolify-infrastructure-overview.md) for deployment
-2. **Costs**: Budget is $8-22/month using Coolify VPS
-3. **Services**: Use self-hosted alternatives listed in infrastructure doc
-4. **Cloud References**: Ignore cloud service references in older docs - use Coolify stack
+### Recently Consolidated
+- ✅ Backend Architecture (12+ files → 1 comprehensive document)
+- ✅ Infrastructure Documentation (4+ files → 1 comprehensive document)  
+- ✅ Story Naming Standardization (epic-{n}-story-{x}-{name}.md format)
+- ✅ Removed duplicate PRD structure (monolithic vs sharded)
+- ✅ Eliminated 120+ obsolete documentation files
 
 ---
 
-*Last Updated: January 2025 | Version: 2.0 (Coolify-optimized)*
+**🎯 For immediate development needs, start with:**
+1. [Master PRD](./docs/prd/index.md) for requirements
+2. [Backend Architecture](./docs/architecture/backend-architecture.md) for API development
+3. [Mobile Architecture](./docs/architecture/11-mobile-architecture.md) for mobile development
+4. [Infrastructure Architecture](./docs/architecture/infrastructure.md) for deployment

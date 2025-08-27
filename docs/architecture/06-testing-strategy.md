@@ -845,3 +845,770 @@ interface TestMetrics {
   };
 }
 ```
+
+## 6.11 Travel Logistics Testing
+
+### Flight Management Testing
+```typescript
+// Flight Form Component Testing
+import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
+import { FlightForm } from '@/components/travel/FlightForm';
+
+describe('FlightForm', () => {
+  const mockOnSubmit = jest.fn();
+  
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+  
+  it('should render all flight form fields', () => {
+    render(<FlightForm onSubmit={mockOnSubmit} />);
+    
+    expect(screen.getByLabelText('Airline')).toBeTruthy();
+    expect(screen.getByLabelText('Flight Number')).toBeTruthy();
+    expect(screen.getByLabelText('Departure Airport')).toBeTruthy();
+    expect(screen.getByLabelText('Arrival Airport')).toBeTruthy();
+    expect(screen.getByLabelText('Departure Time')).toBeTruthy();
+    expect(screen.getByLabelText('Arrival Time')).toBeTruthy();
+  });
+  
+  it('should validate IATA airport codes', async () => {
+    render(<FlightForm onSubmit={mockOnSubmit} />);
+    
+    fireEvent.changeText(screen.getByLabelText('Departure Airport'), 'INVALID');
+    fireEvent.press(screen.getByText('Add Flight'));
+    
+    await waitFor(() => {
+      expect(screen.getByText('Invalid IATA airport code')).toBeTruthy();
+    });
+    
+    expect(mockOnSubmit).not.toHaveBeenCalled();
+  });
+  
+  it('should validate flight number format', async () => {
+    render(<FlightForm onSubmit={mockOnSubmit} />);
+    
+    fireEvent.changeText(screen.getByLabelText('Flight Number'), '123');
+    fireEvent.press(screen.getByText('Add Flight'));
+    
+    await waitFor(() => {
+      expect(screen.getByText('Invalid flight number format')).toBeTruthy();
+    });
+  });
+  
+  it('should validate departure time before arrival time', async () => {
+    render(<FlightForm onSubmit={mockOnSubmit} />);
+    
+    fireEvent.changeText(screen.getByLabelText('Departure Time'), '2024-07-15T18:00:00Z');
+    fireEvent.changeText(screen.getByLabelText('Arrival Time'), '2024-07-15T16:00:00Z');
+    fireEvent.press(screen.getByText('Add Flight'));
+    
+    await waitFor(() => {
+      expect(screen.getByText('Arrival must be after departure')).toBeTruthy();
+    });
+  });
+  
+  it('should submit valid flight data', async () => {
+    render(<FlightForm onSubmit={mockOnSubmit} />);
+    
+    fireEvent.changeText(screen.getByLabelText('Airline'), 'American Airlines');
+    fireEvent.changeText(screen.getByLabelText('Flight Number'), 'AA123');
+    fireEvent.changeText(screen.getByLabelText('Departure Airport'), 'JFK');
+    fireEvent.changeText(screen.getByLabelText('Arrival Airport'), 'LAX');
+    fireEvent.changeText(screen.getByLabelText('Departure Time'), '2024-07-15T08:00:00Z');
+    fireEvent.changeText(screen.getByLabelText('Arrival Time'), '2024-07-15T17:30:00Z');
+    
+    fireEvent.press(screen.getByText('Add Flight'));
+    
+    await waitFor(() => {
+      expect(mockOnSubmit).toHaveBeenCalledWith({
+        airline: 'American Airlines',
+        flightNumber: 'AA123',
+        departureAirport: 'JFK',
+        arrivalAirport: 'LAX',
+        departureTime: '2024-07-15T08:00:00Z',
+        arrivalTime: '2024-07-15T17:30:00Z'
+      });
+    });
+  });
+});
+
+// Flight API Hook Testing  
+import { renderHook, act } from '@testing-library/react-hooks';
+import { useFlights, useCreateFlight } from '@/api/travel/use-flights';
+import { ApiProvider } from '@/api/common/api-provider';
+
+const wrapper = ({ children }) => <ApiProvider>{children}</ApiProvider>;
+
+describe('useFlights', () => {
+  it('should fetch flights for a trip', async () => {
+    const { result, waitForNextUpdate } = renderHook(
+      () => useFlights({ tripId: 'trip_123' }),
+      { wrapper }
+    );
+    
+    expect(result.current.isLoading).toBe(true);
+    
+    await waitForNextUpdate();
+    
+    expect(result.current.data).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: expect.any(String),
+          flightNumber: expect.any(String),
+          departureAirport: expect.any(String),
+          arrivalAirport: expect.any(String)
+        })
+      ])
+    );
+  });
+});
+
+describe('useCreateFlight', () => {
+  it('should create flight and invalidate cache', async () => {
+    const { result } = renderHook(() => useCreateFlight(), { wrapper });
+    
+    const flightData = {
+      tripId: 'trip_123',
+      airline: 'Delta',
+      flightNumber: 'DL456',
+      departureAirport: 'JFK',
+      arrivalAirport: 'LAX',
+      departureTime: '2024-07-15T08:00:00Z',
+      arrivalTime: '2024-07-15T17:30:00Z'
+    };
+    
+    await act(async () => {
+      await result.current.mutateAsync(flightData);
+    });
+    
+    expect(result.current.isSuccess).toBe(true);
+    // Verify cache invalidation triggered
+  });
+});
+```
+
+### Transportation Testing
+```typescript
+// Transportation Service Testing
+import { TransportationService } from '@/services/TransportationService';
+import { PrismaClient } from '@prisma/client';
+
+jest.mock('@prisma/client');
+
+describe('TransportationService', () => {
+  let service: TransportationService;
+  let mockPrisma: jest.Mocked<PrismaClient>;
+  
+  beforeEach(() => {
+    mockPrisma = new PrismaClient() as jest.Mocked<PrismaClient>;
+    service = new TransportationService(mockPrisma);
+  });
+  
+  describe('createTransportation', () => {
+    it('should create train booking with duration calculation', async () => {
+      const transportData = {
+        tripId: 'trip_123',
+        type: 'TRAIN' as const,
+        provider: 'Amtrak',
+        departureLocation: 'New York Penn Station',
+        arrivalLocation: 'Boston South Station',
+        departureTime: '2024-07-15T14:30:00Z',
+        arrivalTime: '2024-07-15T18:45:00Z',
+        cost: 89.00,
+        currency: 'USD'
+      };
+      
+      mockPrisma.transportation.create.mockResolvedValue({
+        id: 'trans_123',
+        ...transportData,
+        duration: 255, // minutes calculated automatically
+        status: 'BOOKED'
+      });
+      
+      const result = await service.createTransportation(transportData);
+      
+      expect(result.duration).toBe(255);
+      expect(result.status).toBe('BOOKED');
+      
+      expect(mockPrisma.transportation.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          type: 'TRAIN',
+          provider: 'Amtrak',
+          duration: 255
+        })
+      });
+    });
+  });
+  
+  it('should validate transport type enum', async () => {
+    const invalidData = {
+      type: 'INVALID_TYPE',
+      tripId: 'trip_123'
+    };
+    
+    await expect(service.createTransportation(invalidData))
+      .rejects.toThrow('Invalid transportation type');
+  });
+});
+```
+
+### Accommodation Testing
+```typescript
+// Accommodation API Integration Testing
+import request from 'supertest';
+import { app } from '@/app';
+import { setupTestDatabase, teardownTestDatabase } from '@/test/utils';
+
+describe('Accommodation API', () => {
+  beforeAll(async () => {
+    await setupTestDatabase();
+  });
+  
+  afterAll(async () => {
+    await teardownTestDatabase();
+  });
+  
+  describe('POST /api/v2/accommodations', () => {
+    it('should create accommodation with valid data', async () => {
+      const token = await getAuthToken();
+      
+      const accommodationData = {
+        tripId: 'trip_123',
+        name: 'The Plaza Hotel',
+        type: 'HOTEL',
+        address: '768 5th Ave, New York, NY 10019',
+        checkInDate: '2024-07-15T15:00:00Z',
+        checkOutDate: '2024-07-17T11:00:00Z',
+        costPerNight: 450.00,
+        totalCost: 900.00,
+        currency: 'USD',
+        guestCount: 2
+      };
+      
+      const response = await request(app)
+        .post('/api/v2/accommodations')
+        .set('Authorization', `Bearer ${token}`)
+        .send(accommodationData);
+      
+      expect(response.status).toBe(201);
+      expect(response.body.data.accommodation).toMatchObject({
+        id: expect.any(String),
+        name: 'The Plaza Hotel',
+        type: 'HOTEL',
+        totalCost: 900.00,
+        currency: 'USD'
+      });
+    });
+    
+    it('should validate check-in date before check-out date', async () => {
+      const token = await getAuthToken();
+      
+      const invalidData = {
+        tripId: 'trip_123',
+        name: 'Hotel',
+        checkInDate: '2024-07-17T15:00:00Z',
+        checkOutDate: '2024-07-15T11:00:00Z' // Before check-in
+      };
+      
+      const response = await request(app)
+        .post('/api/v2/accommodations')
+        .set('Authorization', `Bearer ${token}`)
+        .send(invalidData);
+      
+      expect(response.status).toBe(400);
+      expect(response.body.error.details).toContainEqual({
+        field: 'checkOutDate',
+        message: 'Check-out must be after check-in date'
+      });
+    });
+    
+    it('should validate location coordinates', async () => {
+      const token = await getAuthToken();
+      
+      const invalidData = {
+        tripId: 'trip_123',
+        name: 'Hotel',
+        locationLat: 200, // Invalid latitude
+        locationLng: -300 // Invalid longitude
+      };
+      
+      const response = await request(app)
+        .post('/api/v2/accommodations')
+        .set('Authorization', `Bearer ${token}`)
+        .send(invalidData);
+      
+      expect(response.status).toBe(400);
+      expect(response.body.error.details).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            field: 'locationLat',
+            message: 'Latitude must be between -90 and 90'
+          }),
+          expect.objectContaining({
+            field: 'locationLng', 
+            message: 'Longitude must be between -180 and 180'
+          })
+        ])
+      );
+    });
+  });
+});
+```
+
+### Real-time Updates Testing
+```typescript
+// Real-time WebSocket Testing
+import { WebSocket } from 'ws';
+import { RealtimeService } from '@/services/RealtimeService';
+
+describe('Travel Real-time Updates', () => {
+  let realtimeService: RealtimeService;
+  let mockWebSocket: jest.Mocked<WebSocket>;
+  
+  beforeEach(() => {
+    mockWebSocket = new WebSocket('ws://test') as jest.Mocked<WebSocket>;
+    realtimeService = new RealtimeService();
+  });
+  
+  it('should handle flight status updates', async () => {
+    const statusUpdateHandler = jest.fn();
+    
+    const unsubscribe = realtimeService.subscribeTripUpdates('trip_123', {
+      onFlightStatusChanged: statusUpdateHandler
+    });
+    
+    // Simulate incoming WebSocket message
+    const statusUpdate = {
+      type: 'flight.status_changed',
+      payload: {
+        flightId: 'flight_123',
+        status: 'DELAYED',
+        newDepartureTime: '2024-07-15T10:00:00Z',
+        delay: 120 // minutes
+      }
+    };
+    
+    mockWebSocket.emit('message', JSON.stringify(statusUpdate));
+    
+    expect(statusUpdateHandler).toHaveBeenCalledWith({
+      flightId: 'flight_123',
+      status: 'DELAYED',
+      newDepartureTime: '2024-07-15T10:00:00Z',
+      delay: 120
+    });
+    
+    unsubscribe();
+  });
+  
+  it('should handle connection failures gracefully', async () => {
+    const errorHandler = jest.fn();
+    
+    realtimeService.subscribeTripUpdates('trip_123', {
+      onError: errorHandler
+    });
+    
+    // Simulate connection error
+    mockWebSocket.emit('error', new Error('Connection failed'));
+    
+    expect(errorHandler).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: 'Connection failed'
+      })
+    );
+    
+    // Should attempt reconnection
+    expect(realtimeService.isReconnecting).toBe(true);
+  });
+});
+
+// TanStack Query Integration with Real-time
+import { renderHook } from '@testing-library/react-hooks';
+import { useTripRealtime } from '@/hooks/useTripRealtime';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+
+describe('useTripRealtime', () => {
+  let queryClient: QueryClient;
+  let wrapper: React.FC;
+  
+  beforeEach(() => {
+    queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false }
+      }
+    });
+    
+    wrapper = ({ children }) => (
+      <QueryClientProvider client={queryClient}>
+        {children}
+      </QueryClientProvider>
+    );
+  });
+  
+  it('should update flight cache on status changes', async () => {
+    const { result } = renderHook(
+      () => useTripRealtime('trip_123'),
+      { wrapper }
+    );
+    
+    // Pre-populate cache with flight data
+    queryClient.setQueryData(['flights', { tripId: 'trip_123' }], [
+      {
+        id: 'flight_123',
+        status: 'SCHEDULED',
+        departureTime: '2024-07-15T08:00:00Z'
+      }
+    ]);
+    
+    // Simulate real-time status update
+    act(() => {
+      result.current.handleFlightStatusUpdate({
+        flightId: 'flight_123',
+        status: 'DELAYED',
+        newDepartureTime: '2024-07-15T10:00:00Z'
+      });
+    });
+    
+    const updatedFlights = queryClient.getQueryData(['flights', { tripId: 'trip_123' }]);
+    
+    expect(updatedFlights[0]).toMatchObject({
+      id: 'flight_123',
+      status: 'DELAYED',
+      departureTime: '2024-07-15T10:00:00Z'
+    });
+  });
+});
+```
+
+### Timeline Component Testing  
+```typescript
+// Travel Timeline Component Testing
+import { render, screen } from '@testing-library/react-native';
+import { TravelTimeline } from '@/components/travel/TravelTimeline';
+
+describe('TravelTimeline', () => {
+  const mockTravelData = {
+    flights: [
+      {
+        id: 'flight_1',
+        departureTime: '2024-07-15T08:00:00Z',
+        arrivalTime: '2024-07-15T12:00:00Z',
+        departureAirport: 'JFK',
+        arrivalAirport: 'LHR',
+        flightNumber: 'BA117'
+      }
+    ],
+    accommodations: [
+      {
+        id: 'hotel_1',
+        checkInDate: '2024-07-15T15:00:00Z',
+        checkOutDate: '2024-07-17T11:00:00Z',
+        name: 'London Hotel'
+      }
+    ],
+    transportation: [
+      {
+        id: 'trans_1',
+        departureTime: '2024-07-17T13:00:00Z',
+        arrivalTime: '2024-07-17T14:30:00Z',
+        type: 'TRAIN',
+        departureLocation: 'London',
+        arrivalLocation: 'Paris'
+      }
+    ]
+  };
+  
+  it('should render timeline in chronological order', () => {
+    render(<TravelTimeline travelData={mockTravelData} />);
+    
+    const timelineItems = screen.getAllByTestId(/timeline-item/);
+    
+    expect(timelineItems).toHaveLength(4); // Flight departure, arrival, hotel check-in, train
+    
+    // Verify chronological order
+    expect(screen.getByText('Departure JFK')).toBeTruthy();
+    expect(screen.getByText('Arrival LHR')).toBeTruthy();
+    expect(screen.getByText('Check-in London Hotel')).toBeTruthy();
+    expect(screen.getByText('Train to Paris')).toBeTruthy();
+  });
+  
+  it('should show timezone conversions', () => {
+    render(
+      <TravelTimeline 
+        travelData={mockTravelData} 
+        userTimezone="America/New_York"
+      />
+    );
+    
+    // Should show times in user's timezone with UTC reference
+    expect(screen.getByText('4:00 AM EST (08:00 UTC)')).toBeTruthy();
+  });
+  
+  it('should highlight current/upcoming events', () => {
+    const currentDate = new Date('2024-07-15T09:00:00Z');
+    jest.useFakeTimers().setSystemTime(currentDate);
+    
+    render(<TravelTimeline travelData={mockTravelData} />);
+    
+    const currentItem = screen.getByTestId('timeline-item-current');
+    expect(currentItem).toBeTruthy();
+    expect(currentItem).toHaveTextContent('In Progress');
+    
+    jest.useRealTimers();
+  });
+});
+```
+
+### Data Validation Testing
+```typescript
+// Zod Schema Validation Testing
+import { flightSchema, transportationSchema, accommodationSchema } from '@/schemas/travel';
+
+describe('Travel Data Validation', () => {
+  describe('flightSchema', () => {
+    it('should validate complete flight data', () => {
+      const validFlight = {
+        airline: 'American Airlines',
+        flightNumber: 'AA123',
+        departureAirport: 'JFK',
+        arrivalAirport: 'LAX',
+        departureTime: '2024-07-15T08:00:00Z',
+        arrivalTime: '2024-07-15T17:30:00Z',
+        cost: 456.78,
+        currency: 'USD'
+      };
+      
+      const result = flightSchema.safeParse(validFlight);
+      
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data).toEqual(validFlight);
+      }
+    });
+    
+    it('should reject invalid IATA codes', () => {
+      const invalidFlight = {
+        airline: 'American Airlines',
+        flightNumber: 'AA123',
+        departureAirport: 'INVALID',
+        arrivalAirport: 'LAX',
+        departureTime: '2024-07-15T08:00:00Z',
+        arrivalTime: '2024-07-15T17:30:00Z'
+      };
+      
+      const result = flightSchema.safeParse(invalidFlight);
+      
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.issues).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              path: ['departureAirport'],
+              message: 'Invalid IATA code'
+            })
+          ])
+        );
+      }
+    });
+    
+    it('should validate arrival after departure', () => {
+      const invalidFlight = {
+        airline: 'American Airlines',
+        flightNumber: 'AA123',
+        departureAirport: 'JFK',
+        arrivalAirport: 'LAX',
+        departureTime: '2024-07-15T18:00:00Z',
+        arrivalTime: '2024-07-15T17:30:00Z' // Before departure
+      };
+      
+      const result = flightSchema.safeParse(invalidFlight);
+      
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.issues).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              message: 'Arrival must be after departure'
+            })
+          ])
+        );
+      }
+    });
+  });
+});
+```
+
+### Offline Data Sync Testing
+```typescript
+// Offline Storage Testing
+import { TravelOfflineStorage } from '@/lib/offline/TravelOfflineStorage';
+import { MMKV } from 'react-native-mmkv';
+
+jest.mock('react-native-mmkv');
+
+describe('TravelOfflineStorage', () => {
+  let storage: TravelOfflineStorage;
+  let mockMMKV: jest.Mocked<MMKV>;
+  
+  beforeEach(() => {
+    mockMMKV = new MMKV() as jest.Mocked<MMKV>;
+    storage = new TravelOfflineStorage(mockMMKV);
+  });
+  
+  it('should store flight data offline', async () => {
+    const flightData = {
+      id: 'flight_123',
+      flightNumber: 'AA123',
+      status: 'SCHEDULED',
+      synced: false
+    };
+    
+    await storage.storeFlight(flightData);
+    
+    expect(mockMMKV.set).toHaveBeenCalledWith(
+      `flight_${flightData.id}`,
+      JSON.stringify(flightData)
+    );
+  });
+  
+  it('should retrieve unsynced flight data', async () => {
+    mockMMKV.getString.mockReturnValue(JSON.stringify({
+      id: 'flight_123',
+      synced: false,
+      lastModified: new Date().toISOString()
+    }));
+    
+    mockMMKV.getAllKeys.mockReturnValue(['flight_123']);
+    
+    const unsyncedFlights = await storage.getUnsyncedFlights();
+    
+    expect(unsyncedFlights).toHaveLength(1);
+    expect(unsyncedFlights[0].synced).toBe(false);
+  });
+  
+  it('should sync offline changes when online', async () => {
+    const mockSyncToServer = jest.fn().mockResolvedValue({ success: true });
+    
+    // Store offline changes
+    await storage.storeFlight({
+      id: 'flight_123',
+      flightNumber: 'AA123',
+      synced: false,
+      pendingAction: 'CREATE'
+    });
+    
+    // Simulate coming online
+    await storage.syncPendingChanges(mockSyncToServer);
+    
+    expect(mockSyncToServer).toHaveBeenCalledWith({
+      type: 'CREATE',
+      resource: 'flight',
+      data: expect.objectContaining({
+        flightNumber: 'AA123'
+      })
+    });
+  });
+});
+```
+
+### Performance Testing for Travel Features
+```typescript
+// Travel API Performance Testing with k6
+export const travelLoadTest = `
+import http from 'k6/http';
+import { check, sleep } from 'k6';
+
+export const options = {
+  stages: [
+    { duration: '1m', target: 50 },
+    { duration: '3m', target: 50 },
+    { duration: '1m', target: 100 },
+    { duration: '3m', target: 100 },
+    { duration: '1m', target: 0 },
+  ],
+  thresholds: {
+    'http_req_duration{endpoint:flights}': ['p(95)<300'],
+    'http_req_duration{endpoint:accommodations}': ['p(95)<400'],
+    'http_req_duration{endpoint:transportation}': ['p(95)<250'],
+  },
+};
+
+export default function() {
+  const BASE_URL = 'https://api.tripsync.com/v2';
+  const headers = {
+    'Authorization': \`Bearer \${__ENV.API_TOKEN}\`,
+    'Content-Type': 'application/json'
+  };
+  
+  // Test flight endpoints
+  const flightsRes = http.get(\`\${BASE_URL}/flights?tripId=test_trip\`, 
+    { headers, tags: { endpoint: 'flights' } });
+  check(flightsRes, {
+    'flights API < 300ms': (r) => r.timings.duration < 300,
+    'flights status 200': (r) => r.status === 200,
+  });
+  
+  // Test accommodation search
+  const hotelsRes = http.get(\`\${BASE_URL}/accommodations?tripId=test_trip\`, 
+    { headers, tags: { endpoint: 'accommodations' } });
+  check(hotelsRes, {
+    'accommodations API < 400ms': (r) => r.timings.duration < 400,
+    'accommodations status 200': (r) => r.status === 200,
+  });
+  
+  // Test transportation booking
+  const transportRes = http.get(\`\${BASE_URL}/transportation?tripId=test_trip\`, 
+    { headers, tags: { endpoint: 'transportation' } });
+  check(transportRes, {
+    'transportation API < 250ms': (r) => r.timings.duration < 250,
+    'transportation status 200': (r) => r.status === 200,
+  });
+  
+  sleep(1);
+}
+\`;
+
+// Real-time Performance Testing
+describe('Real-time Performance', () => {
+  it('should handle 100 concurrent WebSocket connections', async () => {
+    const connections = Array.from({ length: 100 }, (_, i) => 
+      new WebSocket(\`ws://localhost:3001?tripId=trip_\${i}\`)
+    );
+    
+    const startTime = Date.now();
+    
+    await Promise.all(
+      connections.map(ws => 
+        new Promise(resolve => {
+          ws.onopen = resolve;
+        })
+      )
+    );
+    
+    const connectionTime = Date.now() - startTime;
+    expect(connectionTime).toBeLessThan(2000); // Under 2 seconds
+    
+    // Test message throughput
+    const messagePromises = connections.map((ws, i) => 
+      new Promise(resolve => {
+        ws.onmessage = resolve;
+        ws.send(JSON.stringify({
+          type: 'flight.status_changed',
+          flightId: \`flight_\${i}\`,
+          status: 'DELAYED'
+        }));
+      })
+    );
+    
+    const messageStart = Date.now();
+    await Promise.all(messagePromises);
+    const messageTime = Date.now() - messageStart;
+    
+    expect(messageTime).toBeLessThan(1000); // Under 1 second for 100 messages
+    
+    // Cleanup
+    connections.forEach(ws => ws.close());
+  });
+});
+```

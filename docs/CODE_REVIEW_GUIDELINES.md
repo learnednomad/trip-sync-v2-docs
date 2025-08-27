@@ -218,6 +218,18 @@ Examples:
 - [ ] Performance on devices
 - [ ] Memory leaks prevented
 
+### Travel Logistics Specific
+- [ ] API integration uses TanStack Query patterns
+- [ ] Real-time updates properly implemented
+- [ ] Form validation includes travel-specific rules (IATA codes, dates)
+- [ ] Status change notifications working
+- [ ] Error handling for booking failures and timeouts
+- [ ] Offline storage for critical travel data
+- [ ] Permission checks for trip access
+- [ ] Toast notifications for travel updates
+- [ ] Date/time handling for multiple timezones
+- [ ] Currency formatting and validation
+
 ### Documentation
 - [ ] Code is self-documenting
 - [ ] Complex logic explained
@@ -315,6 +327,146 @@ import { FlashList } from '@shopify/flash-list';
 [QUESTION] I notice we're fetching all trips at once. Have we considered pagination for users with many trips?
 
 Overall, solid implementation! Just address the token refresh issue and we're good to merge. 🚀
+```
+
+### Travel Logistics Review Examples
+
+```markdown
+[PRAISE] Excellent implementation of flight status real-time updates! The WebSocket handling is clean and robust.
+
+[MUST] Missing validation for IATA airport codes. This could cause issues with invalid airports:
+```suggestion
+const validateAirportCode = (code: string) => {
+  if (!/^[A-Z]{3,4}$/.test(code)) {
+    throw new ValidationError('Invalid IATA airport code');
+  }
+};
+```
+
+[SHOULD] Flight times should include timezone information to prevent confusion:
+```suggestion
+// Store times in UTC, display in local timezone
+const departureTimeUTC = new Date(departureTime).toISOString();
+const displayTime = formatInTimezone(departureTimeUTC, departureTimezone);
+```
+
+[CONSIDER] For better UX, consider adding optimistic updates for flight status changes:
+```suggestion
+const updateFlightStatus = useMutation({
+  mutationFn: updateFlightStatusApi,
+  onMutate: (variables) => {
+    // Optimistically update UI immediately
+    queryClient.setQueryData(['flights', tripId], (old) => 
+      old?.map(f => f.id === variables.id ? { ...f, status: variables.status } : f)
+    );
+  },
+  onError: (error, variables, context) => {
+    // Rollback on error
+    queryClient.setQueryData(['flights', tripId], context?.previousFlights);
+  }
+});
+```
+
+[QUESTION] I notice we're not handling flight delays that happen while the app is closed. Should we implement push notifications for status changes?
+
+[LEARNING] Great use of Zod for travel form validation! The flight time cross-validation is particularly well done.
+
+The travel data handling looks solid. Just add the airport code validation and consider the timezone handling improvement.
+```
+
+### Travel Logistics Code Review Focus Areas
+
+**🛡️ Data Validation**
+```typescript
+// ✅ Good: Comprehensive travel data validation
+const flightSchema = z.object({
+  airline: z.string().min(1, 'Airline required'),
+  flightNumber: z.string().regex(/^[A-Z0-9]{2,8}$/, 'Invalid flight number'),
+  departureAirport: z.string().regex(/^[A-Z]{3,4}$/, 'Invalid IATA code'),
+  arrivalAirport: z.string().regex(/^[A-Z]{3,4}$/, 'Invalid IATA code'),
+  departureTime: z.string().datetime('Invalid departure time'),
+  arrivalTime: z.string().datetime('Invalid arrival time'),
+}).refine(data => new Date(data.arrivalTime) > new Date(data.departureTime), {
+  message: 'Arrival must be after departure'
+});
+
+// ❌ Bad: Minimal validation
+const createFlight = (data: any) => {
+  // Missing validation could cause API errors
+  return api.post('/flights', data);
+};
+```
+
+**⚡ Real-time Integration**
+```typescript
+// ✅ Good: Proper cleanup and error handling
+useEffect(() => {
+  if (!tripId) return;
+
+  const unsubscribe = realtimeService.subscribeTripUpdates(tripId, {
+    onFlightStatusChanged: (update) => {
+      queryClient.setQueryData(['flights', tripId], (old) => 
+        old?.map(f => f.id === update.flightId ? { ...f, status: update.status } : f)
+      );
+      
+      // Show appropriate notification
+      if (update.status === 'DELAYED') {
+        showToast({ type: 'warning', title: 'Flight Delayed' });
+      }
+    },
+    onError: (error) => {
+      console.error('Real-time error:', error);
+      // Fallback to polling if WebSocket fails
+    }
+  });
+
+  return () => {
+    unsubscribe();
+  };
+}, [tripId]);
+
+// ❌ Bad: No cleanup or error handling
+useEffect(() => {
+  realtimeService.subscribeTripUpdates(tripId, {
+    onFlightStatusChanged: (update) => {
+      // Missing error handling and cleanup
+      updateFlights(update);
+    }
+  });
+}, [tripId]);
+```
+
+**📱 Offline Support**
+```typescript
+// ✅ Good: Offline-first approach
+const useCreateFlight = () => {
+  return useMutation({
+    mutationFn: async (data) => {
+      // Store locally first for offline access
+      await storage.storeFlight(data);
+      
+      try {
+        const result = await api.post('/flights', data);
+        await storage.updateFlight(result.id, { synced: true });
+        return result;
+      } catch (error) {
+        // Keep local copy for later sync
+        if (!isOnline()) {
+          return { ...data, id: generateLocalId(), pending: true };
+        }
+        throw error;
+      }
+    }
+  });
+};
+
+// ❌ Bad: No offline consideration
+const useCreateFlight = () => {
+  return useMutation({
+    mutationFn: (data) => api.post('/flights', data)
+    // Fails completely when offline
+  });
+};
 ```
 
 ## 🤝 Conflict Resolution

@@ -5,14 +5,15 @@
 2. [API Design Principles](#api-design-principles)
 3. [Authentication Service APIs](#authentication-service-apis)
 4. [Trip Service APIs](#trip-service-apis)
-5. [Sync Service APIs](#sync-service-apis)
-6. [User Service APIs](#user-service-apis)
-7. [Notification Service APIs](#notification-service-apis)
-8. [GraphQL Federation Schema](#graphql-federation-schema)
-9. [WebSocket Events](#websocket-events)
-10. [Error Handling](#error-handling)
-11. [Rate Limiting](#rate-limiting)
-12. [API Versioning](#api-versioning)
+5. [Travel Logistics APIs](#travel-logistics-apis)
+6. [Sync Service APIs](#sync-service-apis)
+7. [User Service APIs](#user-service-apis)
+8. [Notification Service APIs](#notification-service-apis)
+9. [GraphQL Federation Schema](#graphql-federation-schema)
+10. [WebSocket Events](#websocket-events)
+11. [Error Handling](#error-handling)
+12. [Rate Limiting](#rate-limiting)
+13. [API Versioning](#api-versioning)
 
 ## Overview
 
@@ -551,6 +552,504 @@ interface CollaborateResponse {
 }
 ```
 
+## Travel Logistics APIs
+
+### Flight Management API
+
+Trip Sync v2 includes comprehensive flight management capabilities for tracking and organizing travel logistics.
+
+#### GET /flights
+List flights for a specific trip with pagination and filtering.
+
+**Query Parameters:**
+```typescript
+interface FlightListParams {
+  tripId: string;                    // Required - UUID of the trip
+  status?: FlightStatus;             // SCHEDULED | DELAYED | CANCELLED | BOARDING | DEPARTED | ARRIVED | DIVERTED
+  departureAirport?: string;         // IATA airport code (e.g., JFK)
+  arrivalAirport?: string;           // IATA airport code (e.g., LAX)
+  page?: number;                     // Default: 1
+  limit?: number;                    // Default: 20, Max: 100
+}
+
+enum FlightStatus {
+  SCHEDULED = 'SCHEDULED',
+  DELAYED = 'DELAYED',
+  CANCELLED = 'CANCELLED',
+  BOARDING = 'BOARDING',
+  DEPARTED = 'DEPARTED',
+  ARRIVED = 'ARRIVED',
+  DIVERTED = 'DIVERTED'
+}
+```
+
+**Response:**
+```typescript
+interface FlightListResponse {
+  flights: Flight[];
+  metadata: {
+    page: number;
+    limit: number;
+    total: number;
+    hasMore: boolean;
+  };
+}
+
+interface Flight {
+  id: string;
+  tripId: string;
+  airline: string;
+  flightNumber: string;
+  confirmationNumber?: string;
+  departureAirport: string;
+  arrivalAirport: string;
+  departureTime: string;             // ISO 8601 datetime
+  arrivalTime: string;               // ISO 8601 datetime
+  departureTerminal?: string;
+  arrivalTerminal?: string;
+  departureGate?: string;
+  arrivalGate?: string;
+  seatNumber?: string;
+  ticketNumber?: string;
+  status: FlightStatus;
+  boardingPassUrl?: string;
+  ticketUrl?: string;
+  cost?: number;
+  currency?: string;
+  additionalInfo?: {
+    aircraft?: string;
+    meal?: string;
+    baggage?: string;
+  };
+  createdAt: string;
+  updatedAt: string;
+}
+```
+
+**Example:**
+```bash
+curl -X GET "https://api.tripsync.com/v2/flights?tripId=trip_123&status=SCHEDULED" \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+#### POST /flights
+Create a new flight booking.
+
+**Request:**
+```typescript
+interface CreateFlightRequest {
+  tripId: string;
+  airline: string;
+  flightNumber: string;
+  confirmationNumber?: string;
+  departureAirport: string;          // IATA code
+  arrivalAirport: string;            // IATA code
+  departureTime: string;             // ISO 8601 datetime
+  arrivalTime: string;               // ISO 8601 datetime
+  departureTerminal?: string;
+  arrivalTerminal?: string;
+  seatNumber?: string;
+  ticketNumber?: string;
+  cost?: number;
+  currency?: string;
+  additionalInfo?: {
+    aircraft?: string;
+    meal?: string;
+    baggage?: string;
+  };
+}
+```
+
+**Response:**
+```typescript
+interface CreateFlightResponse {
+  flight: Flight;
+  suggestions?: {
+    relatedFlights: Flight[];        // AI-powered connection suggestions
+    alternativeRoutes: Route[];
+  };
+}
+```
+
+**Validation Rules:**
+- `tripId`: Must be valid UUID and user must have access to trip
+- `departureTime`: Must be valid ISO 8601 datetime
+- `arrivalTime`: Must be after departureTime
+- `departureAirport`/`arrivalAirport`: Must be valid IATA codes (3-4 characters)
+- `cost`: Must be positive number if provided
+- `currency`: Must be valid ISO 4217 currency code
+
+#### GET /flights/{id}
+Get detailed flight information.
+
+**Response:** `Flight` object with full details
+
+#### PUT /flights/{id}
+Update flight details.
+
+**Request:** Partial<CreateFlightRequest> with version for optimistic locking
+
+#### DELETE /flights/{id}
+Delete a flight booking.
+
+**Query Parameters:**
+- `reason`: Optional cancellation reason
+
+---
+
+### Transportation Management API
+
+Manage ground transportation including trains, buses, car rentals, and rideshares.
+
+#### GET /transportation
+List transportation bookings for a specific trip.
+
+**Query Parameters:**
+```typescript
+interface TransportationListParams {
+  tripId: string;                    // Required - UUID of the trip
+  type?: TransportationType;
+  status?: TransportationStatus;
+  departureLocation?: string;
+  page?: number;
+  limit?: number;
+}
+
+enum TransportationType {
+  BUS = 'BUS',
+  TRAIN = 'TRAIN',
+  CAR_RENTAL = 'CAR_RENTAL',
+  TAXI = 'TAXI',
+  RIDESHARE = 'RIDESHARE',
+  METRO = 'METRO',
+  FERRY = 'FERRY',
+  WALKING = 'WALKING',
+  CYCLING = 'CYCLING',
+  OTHER = 'OTHER'
+}
+
+enum TransportationStatus {
+  BOOKED = 'BOOKED',
+  CONFIRMED = 'CONFIRMED',
+  IN_TRANSIT = 'IN_TRANSIT',
+  COMPLETED = 'COMPLETED',
+  CANCELLED = 'CANCELLED',
+  REFUNDED = 'REFUNDED'
+}
+```
+
+**Response:**
+```typescript
+interface TransportationListResponse {
+  transportation: Transportation[];
+  metadata: {
+    page: number;
+    limit: number;
+    total: number;
+    hasMore: boolean;
+  };
+}
+
+interface Transportation {
+  id: string;
+  tripId: string;
+  type: TransportationType;
+  provider?: string;
+  serviceName?: string;
+  confirmationNumber?: string;
+  departureLocation: string;
+  arrivalLocation: string;
+  departureAddress?: string;
+  arrivalAddress?: string;
+  departureTime: string;             // ISO 8601 datetime
+  arrivalTime: string;               // ISO 8601 datetime
+  duration?: number;                 // Duration in minutes
+  cost?: number;
+  currency?: string;
+  status: TransportationStatus;
+  ticketUrl?: string;
+  vehicleInfo?: {
+    license?: string;
+    make?: string;
+    model?: string;
+    color?: string;
+    trainNumber?: string;
+    carNumber?: string;
+    seatNumber?: string;
+  };
+  driverInfo?: {
+    name?: string;
+    phone?: string;
+    photo?: string;
+  };
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+```
+
+#### POST /transportation
+Create a new transportation booking.
+
+**Request:**
+```typescript
+interface CreateTransportationRequest {
+  tripId: string;
+  type: TransportationType;
+  provider?: string;
+  serviceName?: string;
+  confirmationNumber?: string;
+  departureLocation: string;
+  arrivalLocation: string;
+  departureAddress?: string;
+  arrivalAddress?: string;
+  departureTime: string;
+  arrivalTime: string;
+  cost?: number;
+  currency?: string;
+  vehicleInfo?: {
+    license?: string;
+    make?: string;
+    model?: string;
+    color?: string;
+  };
+  notes?: string;
+}
+```
+
+#### GET /transportation/{id}
+Get detailed transportation information.
+
+#### PUT /transportation/{id}
+Update transportation details.
+
+#### DELETE /transportation/{id}
+Delete a transportation booking.
+
+---
+
+### Accommodation Management API
+
+Manage hotel bookings, Airbnb reservations, and other accommodation types.
+
+#### GET /accommodations
+List accommodations for a specific trip.
+
+**Query Parameters:**
+```typescript
+interface AccommodationListParams {
+  tripId: string;                    // Required - UUID of the trip
+  type?: AccommodationType;
+  city?: string;
+  status?: AccommodationStatus;
+  checkInDate?: string;              // ISO 8601 date
+  checkOutDate?: string;             // ISO 8601 date
+  page?: number;
+  limit?: number;
+}
+
+enum AccommodationType {
+  HOTEL = 'HOTEL',
+  MOTEL = 'MOTEL',
+  RESORT = 'RESORT',
+  AIRBNB = 'AIRBNB',
+  HOSTEL = 'HOSTEL',
+  GUESTHOUSE = 'GUESTHOUSE',
+  APARTMENT = 'APARTMENT',
+  VILLA = 'VILLA',
+  CAMPING = 'CAMPING',
+  OTHER = 'OTHER'
+}
+
+enum AccommodationStatus {
+  BOOKED = 'BOOKED',
+  CONFIRMED = 'CONFIRMED',
+  CHECKED_IN = 'CHECKED_IN',
+  CHECKED_OUT = 'CHECKED_OUT',
+  CANCELLED = 'CANCELLED',
+  REFUNDED = 'REFUNDED'
+}
+```
+
+**Response:**
+```typescript
+interface AccommodationListResponse {
+  accommodations: Accommodation[];
+  metadata: {
+    page: number;
+    limit: number;
+    total: number;
+    hasMore: boolean;
+  };
+}
+
+interface Accommodation {
+  id: string;
+  tripId: string;
+  name: string;
+  type: AccommodationType;
+  confirmationNumber?: string;
+  address: string;
+  city: string;
+  country: string;
+  locationLat?: number;
+  locationLng?: number;
+  checkInDate: string;               // ISO 8601 datetime
+  checkOutDate: string;              // ISO 8601 datetime
+  checkInTime?: string;              // HH:MM format
+  checkOutTime?: string;             // HH:MM format
+  roomType?: string;
+  roomNumber?: string;
+  guestCount: number;
+  costPerNight?: number;
+  totalCost?: number;
+  currency?: string;
+  contactPhone?: string;
+  contactEmail?: string;
+  bookingUrl?: string;
+  status: AccommodationStatus;
+  amenities?: string[];
+  specialRequests?: string;
+  rating?: number;                   // 0.0 to 5.0
+  cancellationPolicy?: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+```
+
+#### POST /accommodations
+Create a new accommodation booking.
+
+**Request:**
+```typescript
+interface CreateAccommodationRequest {
+  tripId: string;
+  name: string;
+  type: AccommodationType;
+  confirmationNumber?: string;
+  address: string;
+  city: string;
+  country: string;
+  locationLat?: number;              // -90 to 90
+  locationLng?: number;              // -180 to 180
+  checkInDate: string;
+  checkOutDate: string;
+  checkInTime?: string;
+  checkOutTime?: string;
+  roomType?: string;
+  guestCount: number;
+  costPerNight?: number;
+  totalCost?: number;
+  currency?: string;
+  contactPhone?: string;
+  contactEmail?: string;
+  amenities?: string[];
+  specialRequests?: string;
+  rating?: number;
+  cancellationPolicy?: string;
+  notes?: string;
+}
+```
+
+**Validation Rules:**
+- `checkInDate`: Must be valid ISO 8601 datetime
+- `checkOutDate`: Must be after checkInDate
+- `locationLat`: Must be between -90 and 90 if provided
+- `locationLng`: Must be between -180 and 180 if provided
+- `guestCount`: Must be positive integer
+- `costPerNight`/`totalCost`: Must be positive numbers if provided
+- `rating`: Must be between 0.0 and 5.0 if provided
+- `contactEmail`: Must be valid email format if provided
+
+#### GET /accommodations/{id}
+Get detailed accommodation information.
+
+#### PUT /accommodations/{id}
+Update accommodation details.
+
+#### DELETE /accommodations/{id}
+Delete an accommodation booking.
+
+---
+
+### Enhanced Trip Integration
+
+The existing Trip API has been enhanced to include travel logistics data:
+
+#### GET /trips/{id}
+Enhanced response now includes comprehensive travel logistics:
+
+```typescript
+interface EnhancedTrip extends Trip {
+  flights: Flight[];
+  transportation: Transportation[];
+  accommodations: Accommodation[];
+  travelStatistics: {
+    totalFlights: number;
+    totalTransportation: number;
+    totalAccommodations: number;
+    totalTravelCost: {
+      amount: number;
+      currency: string;
+    };
+    upcomingDepartures: {
+      flights: Flight[];
+      transportation: Transportation[];
+    };
+  };
+}
+```
+
+---
+
+### Travel Logistics WebSocket Events
+
+Real-time updates for travel logistics:
+
+**flight:status_changed**
+```typescript
+socket.on('flight:status_changed', (data: {
+  flightId: string;
+  tripId: string;
+  oldStatus: FlightStatus;
+  newStatus: FlightStatus;
+  delay?: number;                    // Minutes
+  newGate?: string;
+  message?: string;
+}) => {
+  // Handle flight status update
+});
+```
+
+**transportation:updated**
+```typescript
+socket.on('transportation:updated', (data: {
+  transportationId: string;
+  tripId: string;
+  changes: Partial<Transportation>;
+  updatedBy: string;
+}) => {
+  // Handle transportation update
+});
+```
+
+**accommodation:confirmed**
+```typescript
+socket.on('accommodation:confirmed', (data: {
+  accommodationId: string;
+  tripId: string;
+  accommodation: Accommodation;
+  confirmationDetails: {
+    roomNumber?: string;
+    checkInInstructions?: string;
+    contactInfo?: ContactInfo;
+  };
+}) => {
+  // Handle accommodation confirmation
+});
+```
+
 ## Sync Service APIs
 
 ### REST Endpoints
@@ -909,6 +1408,14 @@ type Query {
   activity(id: ID!): Activity
   activities(tripId: ID!, filter: ActivityFilter): [Activity!]!
   
+  # Travel Logistics queries
+  flight(id: ID!): Flight
+  flights(tripId: ID!, filter: FlightFilter): [Flight!]!
+  transportation(id: ID!): Transportation
+  transportations(tripId: ID!, filter: TransportationFilter): [Transportation!]!
+  accommodation(id: ID!): Accommodation
+  accommodations(tripId: ID!, filter: AccommodationFilter): [Accommodation!]!
+  
   # Search
   search(query: String!, type: SearchType): SearchResults
 }
@@ -930,6 +1437,17 @@ type Mutation {
   updateActivity(id: ID!, input: UpdateActivityInput!): Activity
   deleteActivity(id: ID!): Boolean
   
+  # Travel Logistics mutations
+  addFlight(tripId: ID!, input: FlightInput!): Flight
+  updateFlight(id: ID!, input: UpdateFlightInput!): Flight
+  deleteFlight(id: ID!): Boolean
+  addTransportation(tripId: ID!, input: TransportationInput!): Transportation
+  updateTransportation(id: ID!, input: UpdateTransportationInput!): Transportation
+  deleteTransportation(id: ID!): Boolean
+  addAccommodation(tripId: ID!, input: AccommodationInput!): Accommodation
+  updateAccommodation(id: ID!, input: UpdateAccommodationInput!): Accommodation
+  deleteAccommodation(id: ID!): Boolean
+  
   # Collaboration
   inviteToTrip(tripId: ID!, input: InviteInput!): Invitation
   acceptInvitation(token: String!): Trip
@@ -945,6 +1463,19 @@ type Subscription {
   activityAdded(tripId: ID!): Activity
   activityUpdated(tripId: ID!): Activity
   activityDeleted(tripId: ID!): ID
+  
+  # Travel Logistics subscriptions
+  flightAdded(tripId: ID!): Flight
+  flightUpdated(tripId: ID!): Flight
+  flightStatusChanged(tripId: ID!): FlightStatusUpdate
+  flightDeleted(tripId: ID!): ID
+  transportationAdded(tripId: ID!): Transportation
+  transportationUpdated(tripId: ID!): Transportation
+  transportationDeleted(tripId: ID!): ID
+  accommodationAdded(tripId: ID!): Accommodation
+  accommodationUpdated(tripId: ID!): Accommodation
+  accommodationConfirmed(tripId: ID!): AccommodationConfirmation
+  accommodationDeleted(tripId: ID!): ID
   
   # Collaboration subscriptions
   participantJoined(tripId: ID!): Participant
@@ -987,8 +1518,9 @@ type Trip @key(fields: "id") {
   owner: User! @resolver
   participants: [Participant!]!
   activities: [Activity!]!
-  accommodations: [Accommodation!]!
+  flights: [Flight!]!
   transportation: [Transportation!]!
+  accommodations: [Accommodation!]!
   budget: Budget
   documents: [Document!]!
   photos: [Photo!]!
@@ -1020,6 +1552,138 @@ type Activity {
   createdBy: User!
   createdAt: DateTime!
   updatedAt: DateTime!
+}
+
+# Travel Logistics Types
+type Flight {
+  id: ID!
+  trip: Trip!
+  airline: String!
+  flightNumber: String!
+  confirmationNumber: String
+  departureAirport: String!      # IATA code
+  arrivalAirport: String!        # IATA code
+  departureTime: DateTime!
+  arrivalTime: DateTime!
+  departureTerminal: String
+  arrivalTerminal: String
+  departureGate: String
+  arrivalGate: String
+  seatNumber: String
+  ticketNumber: String
+  status: FlightStatus!
+  boardingPassUrl: String
+  ticketUrl: String
+  cost: Money
+  additionalInfo: FlightAdditionalInfo
+  createdBy: User!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+type Transportation {
+  id: ID!
+  trip: Trip!
+  type: TransportationType!
+  provider: String
+  serviceName: String
+  confirmationNumber: String
+  departureLocation: String!
+  arrivalLocation: String!
+  departureAddress: String
+  arrivalAddress: String
+  departureTime: DateTime!
+  arrivalTime: DateTime!
+  duration: Int                  # Duration in minutes
+  cost: Money
+  status: TransportationStatus!
+  ticketUrl: String
+  vehicleInfo: VehicleInfo
+  driverInfo: DriverInfo
+  notes: String
+  createdBy: User!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+type Accommodation {
+  id: ID!
+  trip: Trip!
+  name: String!
+  type: AccommodationType!
+  confirmationNumber: String
+  address: String!
+  city: String!
+  country: String!
+  location: Coordinates
+  checkInDate: DateTime!
+  checkOutDate: DateTime!
+  checkInTime: String            # HH:MM format
+  checkOutTime: String           # HH:MM format
+  roomType: String
+  roomNumber: String
+  guestCount: Int!
+  costPerNight: Money
+  totalCost: Money
+  contactPhone: String
+  contactEmail: String
+  bookingUrl: String
+  status: AccommodationStatus!
+  amenities: [String!]!
+  specialRequests: String
+  rating: Float                  # 0.0 to 5.0
+  cancellationPolicy: String
+  notes: String
+  createdBy: User!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+# Supporting Types
+type FlightAdditionalInfo {
+  aircraft: String
+  meal: String
+  baggage: String
+}
+
+type VehicleInfo {
+  license: String
+  make: String
+  model: String
+  color: String
+  trainNumber: String
+  carNumber: String
+  seatNumber: String
+}
+
+type DriverInfo {
+  name: String
+  phone: String
+  photo: String
+}
+
+# Subscription Event Types
+type FlightStatusUpdate {
+  flightId: ID!
+  oldStatus: FlightStatus!
+  newStatus: FlightStatus!
+  delay: Int                     # Minutes
+  newGate: String
+  message: String
+}
+
+type AccommodationConfirmation {
+  accommodationId: ID!
+  accommodation: Accommodation!
+  roomNumber: String
+  checkInInstructions: String
+  contactInfo: ContactInfo
+}
+
+type ContactInfo {
+  phone: String
+  email: String
+  address: String
 }
 
 # Complex Types
@@ -1077,6 +1741,185 @@ input ActivityInput {
   maxParticipants: Int
 }
 
+# Travel Logistics Input Types
+input FlightInput {
+  airline: String!
+  flightNumber: String!
+  confirmationNumber: String
+  departureAirport: String!      # IATA code
+  arrivalAirport: String!        # IATA code
+  departureTime: DateTime!
+  arrivalTime: DateTime!
+  departureTerminal: String
+  arrivalTerminal: String
+  seatNumber: String
+  ticketNumber: String
+  cost: MoneyInput
+  additionalInfo: FlightAdditionalInfoInput
+}
+
+input UpdateFlightInput {
+  airline: String
+  flightNumber: String
+  confirmationNumber: String
+  departureAirport: String
+  arrivalAirport: String
+  departureTime: DateTime
+  arrivalTime: DateTime
+  departureTerminal: String
+  arrivalTerminal: String
+  departureGate: String
+  arrivalGate: String
+  seatNumber: String
+  ticketNumber: String
+  status: FlightStatus
+  cost: MoneyInput
+  additionalInfo: FlightAdditionalInfoInput
+}
+
+input TransportationInput {
+  type: TransportationType!
+  provider: String
+  serviceName: String
+  confirmationNumber: String
+  departureLocation: String!
+  arrivalLocation: String!
+  departureAddress: String
+  arrivalAddress: String
+  departureTime: DateTime!
+  arrivalTime: DateTime!
+  cost: MoneyInput
+  vehicleInfo: VehicleInfoInput
+  notes: String
+}
+
+input UpdateTransportationInput {
+  type: TransportationType
+  provider: String
+  serviceName: String
+  confirmationNumber: String
+  departureLocation: String
+  arrivalLocation: String
+  departureAddress: String
+  arrivalAddress: String
+  departureTime: DateTime
+  arrivalTime: DateTime
+  duration: Int
+  cost: MoneyInput
+  status: TransportationStatus
+  vehicleInfo: VehicleInfoInput
+  driverInfo: DriverInfoInput
+  notes: String
+}
+
+input AccommodationInput {
+  name: String!
+  type: AccommodationType!
+  confirmationNumber: String
+  address: String!
+  city: String!
+  country: String!
+  location: CoordinatesInput
+  checkInDate: DateTime!
+  checkOutDate: DateTime!
+  checkInTime: String
+  checkOutTime: String
+  roomType: String
+  guestCount: Int!
+  costPerNight: MoneyInput
+  totalCost: MoneyInput
+  contactPhone: String
+  contactEmail: String
+  amenities: [String!]
+  specialRequests: String
+  rating: Float
+  cancellationPolicy: String
+  notes: String
+}
+
+input UpdateAccommodationInput {
+  name: String
+  type: AccommodationType
+  confirmationNumber: String
+  address: String
+  city: String
+  country: String
+  location: CoordinatesInput
+  checkInDate: DateTime
+  checkOutDate: DateTime
+  checkInTime: String
+  checkOutTime: String
+  roomType: String
+  roomNumber: String
+  guestCount: Int
+  costPerNight: MoneyInput
+  totalCost: MoneyInput
+  contactPhone: String
+  contactEmail: String
+  bookingUrl: String
+  status: AccommodationStatus
+  amenities: [String!]
+  specialRequests: String
+  rating: Float
+  cancellationPolicy: String
+  notes: String
+}
+
+# Supporting Input Types
+input FlightAdditionalInfoInput {
+  aircraft: String
+  meal: String
+  baggage: String
+}
+
+input VehicleInfoInput {
+  license: String
+  make: String
+  model: String
+  color: String
+  trainNumber: String
+  carNumber: String
+  seatNumber: String
+}
+
+input DriverInfoInput {
+  name: String
+  phone: String
+  photo: String
+}
+
+input CoordinatesInput {
+  latitude: Float!
+  longitude: Float!
+}
+
+# Filter Input Types
+input FlightFilter {
+  status: FlightStatus
+  departureAirport: String
+  arrivalAirport: String
+  dateRange: DateRangeInput
+}
+
+input TransportationFilter {
+  type: TransportationType
+  status: TransportationStatus
+  departureLocation: String
+  dateRange: DateRangeInput
+}
+
+input AccommodationFilter {
+  type: AccommodationType
+  status: AccommodationStatus
+  city: String
+  dateRange: DateRangeInput
+}
+
+input DateRangeInput {
+  from: Date
+  to: Date
+}
+
 # Enums
 enum TripStatus {
   PLANNING
@@ -1102,6 +1945,61 @@ enum ActivityType {
   TRANSPORTATION
   ACCOMMODATION
   CUSTOM
+}
+
+# Travel Logistics Enums
+enum FlightStatus {
+  SCHEDULED
+  DELAYED
+  CANCELLED
+  BOARDING
+  DEPARTED
+  ARRIVED
+  DIVERTED
+}
+
+enum TransportationType {
+  BUS
+  TRAIN
+  CAR_RENTAL
+  TAXI
+  RIDESHARE
+  METRO
+  FERRY
+  WALKING
+  CYCLING
+  OTHER
+}
+
+enum TransportationStatus {
+  BOOKED
+  CONFIRMED
+  IN_TRANSIT
+  COMPLETED
+  CANCELLED
+  REFUNDED
+}
+
+enum AccommodationType {
+  HOTEL
+  MOTEL
+  RESORT
+  AIRBNB
+  HOSTEL
+  GUESTHOUSE
+  APARTMENT
+  VILLA
+  CAMPING
+  OTHER
+}
+
+enum AccommodationStatus {
+  BOOKED
+  CONFIRMED
+  CHECKED_IN
+  CHECKED_OUT
+  CANCELLED
+  REFUNDED
 }
 
 # Pagination

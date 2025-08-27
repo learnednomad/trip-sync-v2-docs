@@ -13,24 +13,43 @@ mobile/
 │   │   │   ├── (tabs)/         # Tab navigation
 │   │   │   ├── trips/          # Trip management
 │   │   │   ├── expenses/       # Expense tracking
+│   │   │   ├── travel/         # Travel logistics
+│   │   │   │   ├── flights/    # Flight management
+│   │   │   │   ├── transport/  # Transportation
+│   │   │   │   └── hotels/     # Accommodations
 │   │   │   └── settings/       # User settings
 │   │   └── _layout.tsx         # Root layout
 │   ├── components/             # Reusable components
 │   │   ├── ui/                 # UI primitives
 │   │   ├── forms/              # Form components
 │   │   ├── lists/              # List components
-│   │   └── modals/             # Modal components
+│   │   ├── modals/             # Modal components
+│   │   └── travel/             # Travel-specific components
+│   │       ├── flight-card.tsx # Flight booking display
+│   │       ├── transport-card.tsx # Transportation display
+│   │       ├── hotel-card.tsx  # Accommodation display
+│   │       └── booking-form.tsx # Generic booking form
 │   ├── features/               # Feature modules
 │   │   ├── auth/               # Authentication
 │   │   ├── trips/              # Trip management
 │   │   ├── expenses/           # Expense tracking
-│   │   └── payments/           # Payment processing
+│   │   ├── payments/           # Payment processing
+│   │   └── travel-logistics/   # Travel logistics
+│   │       ├── flights/        # Flight management
+│   │       ├── transportation/ # Transportation
+│   │       └── accommodations/ # Accommodation
 │   ├── lib/                    # Core libraries
 │   │   ├── api/                # API client
 │   │   ├── storage/            # Local storage
 │   │   ├── navigation/         # Navigation helpers
+│   │   ├── realtime/           # Real-time integration
 │   │   └── utils/              # Utilities
 │   └── hooks/                  # Custom hooks
+│       ├── travel/             # Travel-specific hooks
+│       │   ├── use-flights.ts  # Flight data hooks
+│       │   ├── use-transport.ts # Transportation hooks
+│       │   └── use-hotels.ts   # Accommodation hooks
+│       └── realtime/           # Real-time hooks
 ```
 
 ### Platform-Specific Implementation
@@ -1208,7 +1227,814 @@ export class BiometricAuthService {
 }
 ```
 
-## 11.9 App Updates
+## 11.9 Travel Logistics Integration
+
+### TanStack Query Travel API Integration
+```typescript
+// Travel Logistics API Client
+import { createQueryClient } from '@tanstack/react-query';
+import { createQuery, createMutation } from 'react-query-kit';
+
+// Flight Management Hooks
+export const useFlights = createQuery({
+  queryKey: ['flights'],
+  fetcher: ({ queryKey }) => {
+    const [, { tripId, status, departureAirport, arrivalAirport }] = queryKey;
+    const params = new URLSearchParams();
+    
+    if (tripId) params.append('tripId', tripId);
+    if (status) params.append('status', status);
+    if (departureAirport) params.append('departureAirport', departureAirport);
+    if (arrivalAirport) params.append('arrivalAirport', arrivalAirport);
+    
+    return client.get<FlightListResponse>(`/flights?${params.toString()}`)
+      .then(res => res.data);
+  },
+});
+
+export const useCreateFlight = createMutation({
+  mutationFn: async (data: CreateFlightRequest) => {
+    const response = await client.post<Flight>('/flights', data);
+    return response.data;
+  },
+  onSuccess: (newFlight, variables) => {
+    // Optimistic update to flights list
+    queryClient.setQueryData(
+      ['flights', { tripId: variables.tripId }],
+      (old: FlightListResponse | undefined) => ({
+        ...old,
+        data: {
+          flights: [...(old?.data.flights || []), newFlight],
+          pagination: {
+            ...old?.data.pagination,
+            total: (old?.data.pagination.total || 0) + 1,
+          },
+        },
+      })
+    );
+    
+    showToast({ 
+      type: 'success', 
+      title: 'Flight Added',
+      description: `${newFlight.airline} ${newFlight.flightNumber} added to trip`,
+    });
+  },
+  onError: (error) => {
+    showToast({
+      type: 'error',
+      title: 'Failed to Add Flight',
+      description: error.message,
+    });
+  },
+});
+
+export const useUpdateFlight = createMutation({
+  mutationFn: async ({ id, data }: { id: string; data: UpdateFlightRequest }) => {
+    const response = await client.put<Flight>(`/flights/${id}`, data);
+    return response.data;
+  },
+  onSuccess: (updatedFlight, { id }) => {
+    // Update flight in lists
+    queryClient.setQueryData(
+      ['flights', { tripId: updatedFlight.tripId }],
+      (old: FlightListResponse | undefined) => ({
+        ...old,
+        data: {
+          ...old?.data,
+          flights: old?.data.flights.map(flight =>
+            flight.id === id ? updatedFlight : flight
+          ) || [],
+        },
+      })
+    );
+    
+    // Update individual flight cache
+    queryClient.setQueryData(['flight', id], updatedFlight);
+  },
+});
+
+// Transportation Hooks
+export const useTransportation = createQuery({
+  queryKey: ['transportation'],
+  fetcher: ({ queryKey }) => {
+    const [, { tripId, type, status }] = queryKey;
+    const params = new URLSearchParams();
+    
+    if (tripId) params.append('tripId', tripId);
+    if (type) params.append('type', type);
+    if (status) params.append('status', status);
+    
+    return client.get<TransportationListResponse>(`/transportation?${params.toString()}`)
+      .then(res => res.data);
+  },
+});
+
+export const useCreateTransportation = createMutation({
+  mutationFn: async (data: CreateTransportationRequest) => {
+    const response = await client.post<Transportation>('/transportation', data);
+    return response.data;
+  },
+  onSuccess: (newTransportation, variables) => {
+    queryClient.invalidateQueries(['transportation', { tripId: variables.tripId }]);
+    
+    showToast({
+      type: 'success',
+      title: 'Transportation Added',
+      description: `${newTransportation.type} booking added`,
+    });
+  },
+});
+
+// Accommodation Hooks  
+export const useAccommodations = createQuery({
+  queryKey: ['accommodations'],
+  fetcher: ({ queryKey }) => {
+    const [, { tripId, type, city, status }] = queryKey;
+    const params = new URLSearchParams();
+    
+    if (tripId) params.append('tripId', tripId);
+    if (type) params.append('type', type);
+    if (city) params.append('city', city);
+    if (status) params.append('status', status);
+    
+    return client.get<AccommodationListResponse>(`/accommodations?${params.toString()}`)
+      .then(res => res.data);
+  },
+});
+
+export const useCreateAccommodation = createMutation({
+  mutationFn: async (data: CreateAccommodationRequest) => {
+    const response = await client.post<Accommodation>('/accommodations', data);
+    return response.data;
+  },
+  onSuccess: (newAccommodation, variables) => {
+    queryClient.invalidateQueries(['accommodations', { tripId: variables.tripId }]);
+    
+    showToast({
+      type: 'success',
+      title: 'Accommodation Added',
+      description: `${newAccommodation.name} booking confirmed`,
+    });
+  },
+});
+```
+
+### Real-time Travel Updates
+```typescript
+// Real-time Travel Service
+import { supabase } from '@/lib/supabase';
+import { useQueryClient } from '@tanstack/react-query';
+
+export function useTravelRealtime(tripId: string) {
+  const queryClient = useQueryClient();
+  
+  useEffect(() => {
+    if (!tripId) return;
+    
+    // Subscribe to flight updates
+    const flightSubscription = supabase
+      .channel(`trip-flights-${tripId}`)
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'flights',
+        filter: `trip_id=eq.${tripId}`,
+      }, (payload) => {
+        handleFlightUpdate(payload, queryClient);
+      })
+      .subscribe();
+    
+    // Subscribe to transportation updates
+    const transportSubscription = supabase
+      .channel(`trip-transport-${tripId}`)
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'transportation',
+        filter: `trip_id=eq.${tripId}`,
+      }, (payload) => {
+        handleTransportationUpdate(payload, queryClient);
+      })
+      .subscribe();
+    
+    // Subscribe to accommodation updates
+    const accommodationSubscription = supabase
+      .channel(`trip-accommodations-${tripId}`)
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'accommodations',
+        filter: `trip_id=eq.${tripId}`,
+      }, (payload) => {
+        handleAccommodationUpdate(payload, queryClient);
+      })
+      .subscribe();
+    
+    return () => {
+      flightSubscription.unsubscribe();
+      transportSubscription.unsubscribe();
+      accommodationSubscription.unsubscribe();
+    };
+  }, [tripId, queryClient]);
+}
+
+function handleFlightUpdate(payload: any, queryClient: QueryClient) {
+  const { eventType, new: newFlight, old: oldFlight } = payload;
+  
+  switch (eventType) {
+    case 'INSERT':
+      // Add new flight to cache
+      queryClient.setQueryData(
+        ['flights', { tripId: newFlight.trip_id }],
+        (old: FlightListResponse | undefined) => ({
+          ...old,
+          data: {
+            flights: [...(old?.data.flights || []), newFlight],
+            pagination: {
+              ...old?.data.pagination,
+              total: (old?.data.pagination.total || 0) + 1,
+            },
+          },
+        })
+      );
+      
+      showToast({
+        type: 'info',
+        title: 'Flight Added',
+        description: `New flight ${newFlight.airline} ${newFlight.flight_number}`,
+      });
+      break;
+      
+    case 'UPDATE':
+      // Update flight in cache
+      queryClient.setQueryData(
+        ['flights', { tripId: newFlight.trip_id }],
+        (old: FlightListResponse | undefined) => ({
+          ...old,
+          data: {
+            ...old?.data,
+            flights: old?.data.flights.map(flight =>
+              flight.id === newFlight.id ? newFlight : flight
+            ) || [],
+          },
+        })
+      );
+      
+      // Check for status changes
+      if (oldFlight.status !== newFlight.status) {
+        const statusMessage = getFlightStatusMessage(newFlight.status);
+        showToast({
+          type: getStatusToastType(newFlight.status),
+          title: 'Flight Status Updated',
+          description: `${newFlight.airline} ${newFlight.flight_number}: ${statusMessage}`,
+        });
+      }
+      break;
+      
+    case 'DELETE':
+      // Remove flight from cache
+      queryClient.setQueryData(
+        ['flights', { tripId: oldFlight.trip_id }],
+        (old: FlightListResponse | undefined) => ({
+          ...old,
+          data: {
+            ...old?.data,
+            flights: old?.data.flights.filter(flight =>
+              flight.id !== oldFlight.id
+            ) || [],
+          },
+        })
+      );
+      break;
+  }
+}
+
+function getFlightStatusMessage(status: string): string {
+  switch (status) {
+    case 'SCHEDULED': return 'On time';
+    case 'DELAYED': return 'Delayed';
+    case 'CANCELLED': return 'Cancelled';
+    case 'BOARDING': return 'Now boarding';
+    case 'DEPARTED': return 'Departed';
+    case 'ARRIVED': return 'Arrived';
+    case 'DIVERTED': return 'Diverted';
+    default: return status;
+  }
+}
+```
+
+### Travel Form Components
+```typescript
+// Travel Booking Forms
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+
+const FlightSchema = z.object({
+  airline: z.string().min(1, 'Airline is required'),
+  flightNumber: z.string()
+    .regex(/^[A-Z0-9]{2,8}$/, 'Invalid flight number format'),
+  departureAirport: z.string()
+    .regex(/^[A-Z]{3,4}$/, 'Invalid airport code'),
+  arrivalAirport: z.string()
+    .regex(/^[A-Z]{3,4}$/, 'Invalid airport code'),
+  departureTime: z.string()
+    .refine((val) => !isNaN(Date.parse(val)), 'Invalid departure time'),
+  arrivalTime: z.string()
+    .refine((val) => !isNaN(Date.parse(val)), 'Invalid arrival time'),
+  cost: z.number().min(0, 'Cost must be positive').optional(),
+  currency: z.string().length(3, 'Invalid currency code').optional(),
+}).refine(
+  (data) => new Date(data.arrivalTime) > new Date(data.departureTime),
+  {
+    message: 'Arrival time must be after departure time',
+    path: ['arrivalTime'],
+  }
+);
+
+export function FlightForm({ 
+  tripId, 
+  flight, 
+  onSuccess, 
+  onCancel 
+}: FlightFormProps) {
+  const { mutate: createFlight, isLoading: creating } = useCreateFlight();
+  const { mutate: updateFlight, isLoading: updating } = useUpdateFlight();
+  
+  const form = useForm<z.infer<typeof FlightSchema>>({
+    resolver: zodResolver(FlightSchema),
+    defaultValues: flight || {
+      airline: '',
+      flightNumber: '',
+      departureAirport: '',
+      arrivalAirport: '',
+      departureTime: '',
+      arrivalTime: '',
+    },
+  });
+  
+  const isLoading = creating || updating;
+  const isEditing = !!flight;
+  
+  const onSubmit = (data: z.infer<typeof FlightSchema>) => {
+    const flightData = {
+      ...data,
+      tripId,
+      departureTime: new Date(data.departureTime).toISOString(),
+      arrivalTime: new Date(data.arrivalTime).toISOString(),
+    };
+    
+    if (isEditing) {
+      updateFlight(
+        { id: flight.id, data: flightData },
+        { onSuccess }
+      );
+    } else {
+      createFlight(flightData, { onSuccess });
+    }
+  };
+  
+  return (
+    <Form {...form}>
+      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+        <div className="grid grid-cols-2 gap-4">
+          <FormField
+            control={form.control}
+            name="airline"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Airline</FormLabel>
+                <FormControl>
+                  <Input placeholder="e.g. American Airlines" {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          
+          <FormField
+            control={form.control}
+            name="flightNumber"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Flight Number</FormLabel>
+                <FormControl>
+                  <Input 
+                    placeholder="e.g. AA123" 
+                    {...field}
+                    onChange={(e) => field.onChange(e.target.value.toUpperCase())}
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        </div>
+        
+        <div className="grid grid-cols-2 gap-4">
+          <FormField
+            control={form.control}
+            name="departureAirport"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Departure Airport</FormLabel>
+                <FormControl>
+                  <AirportInput {...field} placeholder="e.g. JFK" />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          
+          <FormField
+            control={form.control}
+            name="arrivalAirport"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Arrival Airport</FormLabel>
+                <FormControl>
+                  <AirportInput {...field} placeholder="e.g. LAX" />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        </div>
+        
+        <div className="grid grid-cols-2 gap-4">
+          <FormField
+            control={form.control}
+            name="departureTime"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Departure Time</FormLabel>
+                <FormControl>
+                  <DateTimePicker {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          
+          <FormField
+            control={form.control}
+            name="arrivalTime"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Arrival Time</FormLabel>
+                <FormControl>
+                  <DateTimePicker {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        </div>
+        
+        <div className="flex gap-4">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onCancel}
+            disabled={isLoading}
+          >
+            Cancel
+          </Button>
+          <Button type="submit" disabled={isLoading}>
+            {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {isEditing ? 'Update Flight' : 'Add Flight'}
+          </Button>
+        </div>
+      </form>
+    </Form>
+  );
+}
+```
+
+### Travel Component Library
+```typescript
+// Flight Card Component
+export function FlightCard({ flight, onEdit, onDelete }: FlightCardProps) {
+  const { mutate: deleteFlight, isLoading: deleting } = useDeleteFlight();
+  
+  const handleDelete = () => {
+    Alert.alert(
+      'Delete Flight',
+      `Remove ${flight.airline} ${flight.flightNumber}?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => deleteFlight(flight.id),
+        },
+      ]
+    );
+  };
+  
+  const statusColor = {
+    SCHEDULED: 'bg-blue-100 text-blue-800',
+    DELAYED: 'bg-yellow-100 text-yellow-800',
+    CANCELLED: 'bg-red-100 text-red-800',
+    BOARDING: 'bg-green-100 text-green-800',
+    DEPARTED: 'bg-gray-100 text-gray-800',
+    ARRIVED: 'bg-green-100 text-green-800',
+    DIVERTED: 'bg-orange-100 text-orange-800',
+  }[flight.status] || 'bg-gray-100 text-gray-800';
+  
+  return (
+    <Card className="mb-4">
+      <CardContent className="p-4">
+        <div className="flex justify-between items-start mb-3">
+          <div className="flex items-center gap-2">
+            <Plane className="h-5 w-5 text-blue-600" />
+            <Text className="font-semibold text-lg">
+              {flight.airline} {flight.flightNumber}
+            </Text>
+          </div>
+          <Badge className={statusColor}>
+            {flight.status}
+          </Badge>
+        </div>
+        
+        <div className="flex justify-between items-center mb-3">
+          <div className="flex-1">
+            <Text className="font-medium text-lg">{flight.departureAirport}</Text>
+            <Text className="text-sm text-gray-600">
+              {format(new Date(flight.departureTime), 'MMM d, h:mm a')}
+            </Text>
+            {flight.departureTerminal && (
+              <Text className="text-xs text-gray-500">
+                Terminal {flight.departureTerminal}
+                {flight.departureGate && `, Gate ${flight.departureGate}`}
+              </Text>
+            )}
+          </div>
+          
+          <div className="mx-4">
+            <ArrowRight className="h-4 w-4 text-gray-400" />
+          </div>
+          
+          <div className="flex-1 text-right">
+            <Text className="font-medium text-lg">{flight.arrivalAirport}</Text>
+            <Text className="text-sm text-gray-600">
+              {format(new Date(flight.arrivalTime), 'MMM d, h:mm a')}
+            </Text>
+            {flight.arrivalTerminal && (
+              <Text className="text-xs text-gray-500">
+                Terminal {flight.arrivalTerminal}
+                {flight.arrivalGate && `, Gate ${flight.arrivalGate}`}
+              </Text>
+            )}
+          </div>
+        </div>
+        
+        {flight.seatNumber && (
+          <div className="mb-3">
+            <Text className="text-sm text-gray-600">
+              Seat: <Text className="font-medium">{flight.seatNumber}</Text>
+            </Text>
+          </div>
+        )}
+        
+        {flight.cost && flight.currency && (
+          <div className="mb-3">
+            <Text className="text-sm text-gray-600">
+              Cost: <Text className="font-medium">
+                {flight.currency} {flight.cost.toLocaleString()}
+              </Text>
+            </Text>
+          </div>
+        )}
+        
+        <div className="flex gap-2 pt-2 border-t">
+          <Button
+            variant="outline"
+            size="sm"
+            onPress={onEdit}
+            disabled={deleting}
+          >
+            <Edit2 className="h-4 w-4 mr-1" />
+            Edit
+          </Button>
+          
+          <Button
+            variant="outline"
+            size="sm"
+            onPress={handleDelete}
+            disabled={deleting}
+          >
+            {deleting ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Trash2 className="h-4 w-4" />
+            )}
+          </Button>
+          
+          {flight.boardingPassUrl && (
+            <Button
+              variant="outline"
+              size="sm"
+              onPress={() => Linking.openURL(flight.boardingPassUrl)}
+            >
+              <Download className="h-4 w-4 mr-1" />
+              Boarding Pass
+            </Button>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+// Travel Timeline Component
+export function TravelTimeline({ tripId }: { tripId: string }) {
+  const { data: flights } = useFlights({ tripId });
+  const { data: transportation } = useTransportation({ tripId });
+  const { data: accommodations } = useAccommodations({ tripId });
+  
+  // Combine and sort all travel items by date
+  const timelineItems = useMemo(() => {
+    const items: TravelTimelineItem[] = [];
+    
+    flights?.data.flights.forEach(flight => {
+      items.push({
+        id: flight.id,
+        type: 'flight',
+        title: `${flight.airline} ${flight.flightNumber}`,
+        subtitle: `${flight.departureAirport} → ${flight.arrivalAirport}`,
+        datetime: flight.departureTime,
+        status: flight.status,
+        data: flight,
+      });
+    });
+    
+    transportation?.data.transportation.forEach(transport => {
+      items.push({
+        id: transport.id,
+        type: 'transportation',
+        title: transport.serviceName || transport.type,
+        subtitle: `${transport.departureLocation} → ${transport.arrivalLocation}`,
+        datetime: transport.departureTime,
+        status: transport.status,
+        data: transport,
+      });
+    });
+    
+    accommodations?.data.accommodations.forEach(accommodation => {
+      items.push({
+        id: accommodation.id,
+        type: 'accommodation',
+        title: accommodation.name,
+        subtitle: accommodation.city,
+        datetime: accommodation.checkInDate,
+        status: accommodation.status,
+        data: accommodation,
+      });
+    });
+    
+    return items.sort((a, b) => 
+      new Date(a.datetime).getTime() - new Date(b.datetime).getTime()
+    );
+  }, [flights, transportation, accommodations]);
+  
+  return (
+    <ScrollView className="flex-1">
+      {timelineItems.map((item, index) => (
+        <TimelineItem
+          key={item.id}
+          item={item}
+          isLast={index === timelineItems.length - 1}
+        />
+      ))}
+    </ScrollView>
+  );
+}
+```
+
+### Offline Travel Data Support
+```typescript
+// Extended Offline Storage for Travel Logistics
+export class TravelOfflineStorage extends OfflineStorage {
+  async createTravelTables() {
+    await this.db.transaction((tx) => {
+      // Flights table
+      tx.executeSql(`
+        CREATE TABLE IF NOT EXISTS flights (
+          id TEXT PRIMARY KEY,
+          trip_id TEXT NOT NULL,
+          airline TEXT NOT NULL,
+          flight_number TEXT NOT NULL,
+          departure_airport TEXT NOT NULL,
+          arrival_airport TEXT NOT NULL,
+          departure_time TEXT NOT NULL,
+          arrival_time TEXT NOT NULL,
+          status TEXT DEFAULT 'SCHEDULED',
+          cost REAL,
+          currency TEXT,
+          data TEXT NOT NULL,
+          synced INTEGER DEFAULT 0,
+          modified_at INTEGER NOT NULL,
+          FOREIGN KEY (trip_id) REFERENCES trips (id)
+        )
+      `);
+      
+      // Transportation table
+      tx.executeSql(`
+        CREATE TABLE IF NOT EXISTS transportation (
+          id TEXT PRIMARY KEY,
+          trip_id TEXT NOT NULL,
+          type TEXT NOT NULL,
+          provider TEXT,
+          departure_location TEXT NOT NULL,
+          arrival_location TEXT NOT NULL,
+          departure_time TEXT NOT NULL,
+          arrival_time TEXT NOT NULL,
+          status TEXT DEFAULT 'BOOKED',
+          cost REAL,
+          currency TEXT,
+          data TEXT NOT NULL,
+          synced INTEGER DEFAULT 0,
+          modified_at INTEGER NOT NULL,
+          FOREIGN KEY (trip_id) REFERENCES trips (id)
+        )
+      `);
+      
+      // Accommodations table
+      tx.executeSql(`
+        CREATE TABLE IF NOT EXISTS accommodations (
+          id TEXT PRIMARY KEY,
+          trip_id TEXT NOT NULL,
+          name TEXT NOT NULL,
+          type TEXT NOT NULL,
+          city TEXT NOT NULL,
+          check_in_date TEXT NOT NULL,
+          check_out_date TEXT NOT NULL,
+          status TEXT DEFAULT 'BOOKED',
+          cost_per_night REAL,
+          total_cost REAL,
+          currency TEXT,
+          data TEXT NOT NULL,
+          synced INTEGER DEFAULT 0,
+          modified_at INTEGER NOT NULL,
+          FOREIGN KEY (trip_id) REFERENCES trips (id)
+        )
+      `);
+    });
+  }
+  
+  async saveFlightOffline(flight: Flight, synced: boolean = false) {
+    await this.db.transaction((tx) => {
+      tx.executeSql(
+        `INSERT OR REPLACE INTO flights 
+         (id, trip_id, airline, flight_number, departure_airport, arrival_airport,
+          departure_time, arrival_time, status, cost, currency, data, synced, modified_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          flight.id,
+          flight.tripId,
+          flight.airline,
+          flight.flightNumber,
+          flight.departureAirport,
+          flight.arrivalAirport,
+          flight.departureTime,
+          flight.arrivalTime,
+          flight.status,
+          flight.cost,
+          flight.currency,
+          JSON.stringify(flight),
+          synced ? 1 : 0,
+          Date.now()
+        ]
+      );
+    });
+  }
+  
+  async getOfflineFlights(tripId: string): Promise<Flight[]> {
+    return new Promise((resolve, reject) => {
+      this.db.transaction((tx) => {
+        tx.executeSql(
+          'SELECT data FROM flights WHERE trip_id = ? ORDER BY departure_time ASC',
+          [tripId],
+          (_, result) => {
+            const flights = [];
+            for (let i = 0; i < result.rows.length; i++) {
+              flights.push(JSON.parse(result.rows.item(i).data));
+            }
+            resolve(flights);
+          },
+          (_, error) => {
+            reject(error);
+            return false;
+          }
+        );
+      });
+    });
+  }
+}
+```
+
+## 11.10 App Updates
 
 ### Over-the-Air Updates
 ```typescript

@@ -13,12 +13,14 @@
 3. [Core Schema Design](#core-schema-design)
 4. [User & Authentication Schema](#user--authentication-schema)
 5. [Trip Management Schema](#trip-management-schema)
-6. [Financial Schema](#financial-schema)
-7. [Communication Schema](#communication-schema)
-8. [Sync & Offline Schema](#sync--offline-schema)
-9. [Row-Level Security (RLS)](#row-level-security-rls)
-10. [Indexes & Performance](#indexes--performance)
-11. [Migration Strategy](#migration-strategy)
+6. [Travel Logistics Schema](#travel-logistics-schema)
+7. [Financial Schema](#financial-schema)
+8. [Communication Schema](#communication-schema)
+9. [Document Management Schema](#document-management-schema)
+10. [Sync & Offline Schema](#sync--offline-schema)
+11. [Row-Level Security (RLS)](#row-level-security-rls)
+12. [Indexes & Performance](#indexes--performance)
+13. [Migration Strategy](#migration-strategy)
 
 ## Overview
 
@@ -80,7 +82,9 @@ export const databaseStrategy = {
 ### Complete Prisma Schema
 
 ```prisma
-// prisma/schema.prisma
+// This is your Prisma schema file for Trip Sync v2
+// Learn more about it in the docs: https://pris.ly/d/prisma-schema
+
 generator client {
   provider = "prisma-client-js"
 }
@@ -131,6 +135,8 @@ model User {
   messages        Message[]
   notifications   Notification[]
   syncRecords     SyncRecord[]
+  documents       Document[]  @relation("DocumentUploader")
+  invitationTokens InvitationToken[] @relation("InvitationTokenInviter")
   
   // Metadata
   createdAt       DateTime   @default(now()) @map("created_at")
@@ -193,6 +199,10 @@ model Trip {
   expenses        Expense[]
   messages        Message[]
   documents       Document[]
+  invitationTokens InvitationToken[]
+  flights         Flight[]
+  transportation  Transportation[]
+  accommodations  Accommodation[]
   
   // Metadata
   createdAt       DateTime  @default(now()) @map("created_at")
@@ -228,6 +238,33 @@ model TripParticipant {
   @@map("trip_participants")
 }
 
+model InvitationToken {
+  id              String    @id @default(uuid())
+  tokenHash       String    @unique @map("token_hash")
+  tripId          String    @map("trip_id")
+  invitedEmail    String    @map("invited_email")
+  invitedBy       String    @map("invited_by")
+  role            ParticipantRole
+  status          InvitationTokenStatus @default(PENDING)
+  expiresAt       DateTime  @map("expires_at")
+  usedAt          DateTime? @map("used_at")
+  
+  // Relations
+  trip            Trip      @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  inviter         User      @relation("InvitationTokenInviter", fields: [invitedBy], references: [id])
+  
+  // Metadata
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  
+  @@index([tripId])
+  @@index([invitedEmail])
+  @@index([tokenHash])
+  @@index([status])
+  @@index([expiresAt])
+  @@map("invitation_tokens")
+}
+
 model ItineraryItem {
   id              String    @id @default(uuid())
   tripId          String    @map("trip_id")
@@ -249,16 +286,193 @@ model ItineraryItem {
   
   // Relations
   trip            Trip      @relation(fields: [tripId], references: [id], onDelete: Cascade)
-  documents       Document[]
   
   // Metadata
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
-  createdBy       String    @map("created_by")
+  deletedAt       DateTime? @map("deleted_at")
+  version         Int       @default(1)
   
   @@index([tripId])
   @@index([startTime, endTime])
   @@map("itinerary_items")
+}
+
+// ============================================
+// TRAVEL LOGISTICS
+// ============================================
+
+model Flight {
+  id              String    @id @default(uuid())
+  tripId          String    @map("trip_id")
+  
+  // Flight Details
+  airline         String?
+  flightNumber    String?   @map("flight_number")
+  confirmationNumber String? @map("confirmation_number")
+  
+  // Airports (IATA codes)
+  departureAirport String   @map("departure_airport") // e.g., "JFK"
+  arrivalAirport   String   @map("arrival_airport")   // e.g., "LAX"
+  
+  // Flight Times
+  departureTime   DateTime  @map("departure_time")
+  arrivalTime     DateTime  @map("arrival_time")
+  
+  // Terminal & Gate Info
+  departureTerminal String? @map("departure_terminal")
+  arrivalTerminal   String? @map("arrival_terminal")
+  departureGate     String? @map("departure_gate")
+  arrivalGate       String? @map("arrival_gate")
+  
+  // Passenger Details
+  seatNumber      String?   @map("seat_number")
+  ticketNumber    String?   @map("ticket_number")
+  
+  // Status & Documents
+  status          FlightStatus @default(SCHEDULED)
+  boardingPassUrl String?   @map("boarding_pass_url")
+  ticketUrl       String?   @map("ticket_url")
+  
+  // Cost
+  cost            Decimal?  @db.Decimal(10, 2)
+  currency        String?   @default("USD")
+  
+  // Additional Info (JSONB for flexibility)
+  additionalInfo  Json?     @map("additional_info") @db.JsonB
+  
+  // Relations
+  trip            Trip      @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  
+  // Metadata
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  deletedAt       DateTime? @map("deleted_at")
+  version         Int       @default(1)
+  
+  @@index([tripId])
+  @@index([departureTime])
+  @@index([status])
+  @@index([departureAirport, arrivalAirport])
+  @@map("flights")
+}
+
+model Transportation {
+  id              String    @id @default(uuid())
+  tripId          String    @map("trip_id")
+  
+  // Transport Details
+  type            TransportationType
+  provider        String?   // e.g., "Uber", "Enterprise Rent-A-Car"
+  serviceName     String?   @map("service_name")
+  confirmationNumber String? @map("confirmation_number")
+  
+  // Route
+  departureLocation String  @map("departure_location")
+  arrivalLocation   String  @map("arrival_location")
+  departureAddress  String? @map("departure_address")
+  arrivalAddress    String? @map("arrival_address")
+  
+  // Timing
+  departureTime   DateTime? @map("departure_time")
+  arrivalTime     DateTime? @map("arrival_time")
+  duration        Int?      // minutes
+  
+  // Cost
+  cost            Decimal?  @db.Decimal(10, 2)
+  currency        String?   @default("USD")
+  
+  // Status & Documents
+  status          TransportationStatus @default(BOOKED)
+  ticketUrl       String?   @map("ticket_url")
+  
+  // Vehicle/Driver Info (JSONB for flexibility)
+  vehicleInfo     Json?     @map("vehicle_info") @db.JsonB
+  driverInfo      Json?     @map("driver_info") @db.JsonB
+  
+  // Additional Details
+  notes           String?
+  
+  // Relations
+  trip            Trip      @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  
+  // Metadata
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  deletedAt       DateTime? @map("deleted_at")
+  version         Int       @default(1)
+  
+  @@index([tripId])
+  @@index([departureTime])
+  @@index([type])
+  @@index([status])
+  @@map("transportation")
+}
+
+model Accommodation {
+  id              String    @id @default(uuid())
+  tripId          String    @map("trip_id")
+  
+  // Accommodation Details
+  name            String
+  type            AccommodationType
+  confirmationNumber String? @map("confirmation_number")
+  
+  // Location
+  address         String?
+  city            String?
+  country         String?
+  locationLat     Float?    @map("location_lat")
+  locationLng     Float?    @map("location_lng")
+  
+  // Dates & Times
+  checkInDate     DateTime  @map("check_in_date")
+  checkOutDate    DateTime  @map("check_out_date")
+  checkInTime     String?   @default("15:00") @map("check_in_time")
+  checkOutTime    String?   @default("11:00") @map("check_out_time")
+  
+  // Room Details
+  roomType        String?   @map("room_type")
+  roomNumber      String?   @map("room_number")
+  guestCount      Int?      @default(1) @map("guest_count")
+  
+  // Cost
+  costPerNight    Decimal?  @map("cost_per_night") @db.Decimal(10, 2)
+  totalCost       Decimal?  @map("total_cost") @db.Decimal(10, 2)
+  currency        String?   @default("USD")
+  
+  // Contact & Booking
+  contactPhone    String?   @map("contact_phone")
+  contactEmail    String?   @map("contact_email")
+  bookingUrl      String?   @map("booking_url")
+  
+  // Status & Features
+  status          AccommodationStatus @default(BOOKED)
+  amenities       String[]  // Array of amenity strings
+  specialRequests String?   @map("special_requests")
+  
+  // Reviews & Policies
+  rating          Float?    // 0.0 to 5.0
+  cancellationPolicy String? @map("cancellation_policy")
+  
+  // Additional Info
+  notes           String?
+  
+  // Relations
+  trip            Trip      @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  
+  // Metadata
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  deletedAt       DateTime? @map("deleted_at")
+  version         Int       @default(1)
+  
+  @@index([tripId])
+  @@index([checkInDate, checkOutDate])
+  @@index([type])
+  @@index([status])
+  @@index([city, country])
+  @@map("accommodations")
 }
 
 // ============================================
@@ -268,33 +482,37 @@ model ItineraryItem {
 model Expense {
   id              String    @id @default(uuid())
   tripId          String    @map("trip_id")
+  payerId         String    @map("payer_id")
   title           String
   description     String?
   amount          Decimal   @db.Decimal(10, 2)
   currency        String    @default("USD")
   category        ExpenseCategory
-  date            DateTime
   
-  // Payer
-  paidById        String    @map("paid_by_id")
-  paidBy          User      @relation(fields: [paidById], references: [id])
-  
-  // Receipt
+  // Receipt & Proof
   receiptUrl      String?   @map("receipt_url")
+  receiptMimeType String?   @map("receipt_mime_type")
+  
+  // Location (optional)
+  location        String?
+  locationLat     Float?    @map("location_lat")
+  locationLng     Float?    @map("location_lng")
   
   // Relations
   trip            Trip      @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  payer           User      @relation(fields: [payerId], references: [id])
   splits          ExpenseSplit[]
   
   // Metadata
+  expenseDate     DateTime  @default(now()) @map("expense_date")
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
-  createdBy       String    @map("created_by")
+  deletedAt       DateTime? @map("deleted_at")
+  version         Int       @default(1)
   
   @@index([tripId])
-  @@index([paidById])
-  @@index([category])
-  @@index([date])
+  @@index([payerId])
+  @@index([expenseDate])
   @@map("expenses")
 }
 
@@ -303,9 +521,8 @@ model ExpenseSplit {
   expenseId       String    @map("expense_id")
   userId          String    @map("user_id")
   amount          Decimal   @db.Decimal(10, 2)
-  percentage      Decimal?  @db.Decimal(5, 2)
-  isPaid          Boolean   @default(false) @map("is_paid")
-  paidAt          DateTime? @map("paid_at")
+  settled         Boolean   @default(false)
+  settledAt       DateTime? @map("settled_at")
   
   // Relations
   expense         Expense   @relation(fields: [expenseId], references: [id], onDelete: Cascade)
@@ -316,7 +533,7 @@ model ExpenseSplit {
   
   @@unique([expenseId, userId])
   @@index([userId])
-  @@index([isPaid])
+  @@index([settled])
   @@map("expense_splits")
 }
 
@@ -327,30 +544,31 @@ model ExpenseSplit {
 model Message {
   id              String    @id @default(uuid())
   tripId          String    @map("trip_id")
-  userId          String    @map("user_id")
-  content         String
+  senderId        String    @map("sender_id")
   type            MessageType @default(TEXT)
+  content         String
   
-  // For replies
-  parentId        String?   @map("parent_id")
-  parent          Message?  @relation("MessageReplies", fields: [parentId], references: [id])
+  // File attachments (for IMAGE/FILE types)
+  attachmentUrl   String?   @map("attachment_url")
+  attachmentType  String?   @map("attachment_type")
+  
+  // Reply/Thread support
+  replyToId       String?   @map("reply_to_id")
+  replyTo         Message?  @relation("MessageReplies", fields: [replyToId], references: [id])
   replies         Message[] @relation("MessageReplies")
-  
-  // Attachments (JSONB)
-  attachments     Json?     @db.JsonB
   
   // Relations
   trip            Trip      @relation(fields: [tripId], references: [id], onDelete: Cascade)
-  user            User      @relation(fields: [userId], references: [id])
+  sender          User      @relation(fields: [senderId], references: [id])
   
   // Metadata
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
-  editedAt        DateTime? @map("edited_at")
   deletedAt       DateTime? @map("deleted_at")
   
-  @@index([tripId, createdAt])
-  @@index([userId])
+  @@index([tripId])
+  @@index([senderId])
+  @@index([createdAt])
   @@map("messages")
 }
 
@@ -360,70 +578,85 @@ model Notification {
   type            NotificationType
   title           String
   message         String
-  data            Json?     @db.JsonB
-  isRead          Boolean   @default(false) @map("is_read")
+  
+  // Metadata (JSONB)
+  metadata        Json?     @db.JsonB
+  
+  // Status
+  read            Boolean   @default(false)
   readAt          DateTime? @map("read_at")
   
   // Relations
   user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   
+  // Metadata
   createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
   
-  @@index([userId, isRead])
+  @@index([userId])
+  @@index([read])
   @@index([createdAt])
   @@map("notifications")
 }
 
 // ============================================
-// DOCUMENTS & MEDIA
+// DOCUMENT MANAGEMENT
 // ============================================
 
 model Document {
   id              String    @id @default(uuid())
-  tripId          String?   @map("trip_id")
-  itineraryItemId String?   @map("itinerary_item_id")
-  type            DocumentType
+  tripId          String    @map("trip_id")
+  uploadedBy      String    @map("uploaded_by")
   name            String
+  type            DocumentType
   url             String
   mimeType        String    @map("mime_type")
-  size            Int       // in bytes
+  sizeBytes       Int       @map("size_bytes")
+  
+  // Metadata (JSONB)
+  metadata        Json?     @db.JsonB
   
   // Relations
-  trip            Trip?     @relation(fields: [tripId], references: [id], onDelete: Cascade)
-  itineraryItem   ItineraryItem? @relation(fields: [itineraryItemId], references: [id], onDelete: Cascade)
+  trip            Trip      @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  uploader        User      @relation("DocumentUploader", fields: [uploadedBy], references: [id])
   
   // Metadata
-  uploadedBy      String    @map("uploaded_by")
   createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  deletedAt       DateTime? @map("deleted_at")
   
   @@index([tripId])
-  @@index([itineraryItemId])
+  @@index([uploadedBy])
+  @@index([type])
   @@map("documents")
 }
 
 // ============================================
-// SYNC & OFFLINE
+// SYNC & OFFLINE SUPPORT
 // ============================================
 
 model SyncRecord {
   id              String    @id @default(uuid())
   userId          String    @map("user_id")
-  deviceId        String    @map("device_id")
-  tableName       String    @map("table_name")
-  recordId        String    @map("record_id")
+  entityType      String    @map("entity_type")
+  entityId        String    @map("entity_id")
   operation       SyncOperation
-  data            Json      @db.JsonB
-  syncedAt        DateTime? @map("synced_at")
-  conflictResolution String? @map("conflict_resolution")
+  
+  // Sync metadata
+  localTimestamp  DateTime  @map("local_timestamp")
+  serverTimestamp DateTime  @default(now()) @map("server_timestamp")
+  deviceId        String?   @map("device_id")
+  conflictResolved Boolean  @default(false) @map("conflict_resolved")
   
   // Relations
   user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   
+  // Metadata
   createdAt       DateTime  @default(now()) @map("created_at")
   
-  @@index([userId, deviceId])
-  @@index([syncedAt])
-  @@index([tableName, recordId])
+  @@index([userId])
+  @@index([entityType, entityId])
+  @@index([serverTimestamp])
   @@map("sync_records")
 }
 
@@ -456,6 +689,14 @@ enum ParticipantStatus {
   PENDING
   ACCEPTED
   DECLINED
+}
+
+enum InvitationTokenStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CANCELLED
+  EXPIRED
 }
 
 enum ItineraryType {
@@ -508,6 +749,64 @@ enum SyncOperation {
   CREATE
   UPDATE
   DELETE
+}
+
+// ============================================
+// TRAVEL LOGISTICS ENUMS
+// ============================================
+
+enum FlightStatus {
+  SCHEDULED
+  DELAYED
+  CANCELLED
+  BOARDING
+  DEPARTED
+  ARRIVED
+  DIVERTED
+}
+
+enum TransportationType {
+  BUS
+  TRAIN
+  CAR_RENTAL
+  TAXI
+  RIDESHARE
+  METRO
+  FERRY
+  WALKING
+  CYCLING
+  OTHER
+}
+
+enum TransportationStatus {
+  BOOKED
+  CONFIRMED
+  IN_TRANSIT
+  COMPLETED
+  CANCELLED
+  REFUNDED
+}
+
+enum AccommodationType {
+  HOTEL
+  MOTEL
+  RESORT
+  AIRBNB
+  HOSTEL
+  GUESTHOUSE
+  APARTMENT
+  VILLA
+  CAMPING
+  OTHER
+}
+
+enum AccommodationStatus {
+  BOOKED
+  CONFIRMED
+  CHECKED_IN
+  CHECKED_OUT
+  CANCELLED
+  REFUNDED
 }
 ```
 
@@ -574,6 +873,101 @@ interface TripSettings {
   };
 }
 ```
+
+## Travel Logistics Schema
+
+### Flight Management
+The Flight model manages all flight-related information for trips:
+
+```typescript
+// Flight Additional Info Structure (stored as JSONB)
+interface FlightAdditionalInfo {
+  aircraft?: string;           // e.g., "Boeing 737"
+  meal?: string;              // e.g., "Dinner included"
+  baggage?: {
+    checkedBags: number;
+    carryOnBags: number;
+    weight: string;           // e.g., "23kg"
+  };
+  wifiAvailable?: boolean;
+  seatFeatures?: string[];    // e.g., ["Extra legroom", "Window seat"]
+  frequent_flyer_number?: string;
+}
+```
+
+**Key Features:**
+- IATA airport code validation for departure/arrival airports
+- Real-time status updates (SCHEDULED → BOARDING → DEPARTED → ARRIVED)
+- Support for connecting flights and multi-leg journeys
+- Document storage for boarding passes and tickets
+- Cost tracking in multiple currencies
+
+### Transportation Management
+The Transportation model handles ground transportation between locations:
+
+```typescript
+// Transportation Vehicle Info Structure (stored as JSONB)
+interface TransportationVehicleInfo {
+  // For trains
+  trainNumber?: string;
+  carNumber?: string;
+  seatNumber?: string;
+  
+  // For car rentals
+  vehicleMake?: string;
+  vehicleModel?: string;
+  licensePlate?: string;
+  
+  // For rideshares/taxis
+  vehicleColor?: string;
+  driverRating?: number;
+}
+
+// Transportation Driver Info Structure (stored as JSONB)
+interface TransportationDriverInfo {
+  name?: string;
+  phone?: string;
+  rating?: number;
+  vehicleDescription?: string;
+}
+```
+
+**Key Features:**
+- Support for all transportation types (bus, train, car rental, rideshare, etc.)
+- Flexible route management with addresses and coordinates
+- Duration tracking for journey planning
+- Provider integration for booking confirmations
+- Real-time status updates throughout journey
+
+### Accommodation Management  
+The Accommodation model manages all lodging arrangements:
+
+```typescript
+// Accommodation amenities examples
+const ACCOMMODATION_AMENITIES = [
+  'WiFi', 'Pool', 'Gym', 'Spa', 'Restaurant',
+  'Room Service', 'Concierge', 'Parking',
+  'Airport Shuttle', 'Pet Friendly', 'Kitchen',
+  'Laundry', 'Business Center', 'Conference Rooms'
+];
+```
+
+**Key Features:**
+- Comprehensive location data with coordinates for mapping
+- Check-in/out time management with timezone awareness
+- Multi-guest booking support with room configurations
+- Amenity tracking for filtering and recommendations
+- Review integration with rating system
+- Cancellation policy management for booking changes
+
+### Integration with Core Trip Management
+All travel logistics models integrate seamlessly with the core trip system:
+
+- **Trip Relations**: Each logistics record belongs to a specific trip
+- **Cost Integration**: All costs can be automatically converted to trip expenses
+- **Timeline Integration**: Flights, transportation, and accommodations appear on trip timelines
+- **Document Integration**: Tickets, confirmations, and receipts link to the document system
+- **Real-time Updates**: Status changes trigger notifications to trip participants
 
 ## Financial Schema
 
@@ -663,14 +1057,19 @@ interface SyncData {
 ```sql
 -- Enable RLS on all tables
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE trips ENABLE ROW LEVEL SECURITY;
 ALTER TABLE trip_participants ENABLE ROW LEVEL SECURITY;
+ALTER TABLE invitation_tokens ENABLE ROW LEVEL SECURITY;
+ALTER TABLE itinerary_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE flights ENABLE ROW LEVEL SECURITY;
+ALTER TABLE transportation ENABLE ROW LEVEL SECURITY;
+ALTER TABLE accommodations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE expenses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE expense_splits ENABLE ROW LEVEL SECURITY;
 ALTER TABLE messages ENABLE ROW LEVEL SECURITY;
-ALTER TABLE itinerary_items ENABLE ROW LEVEL SECURITY;
-ALTER TABLE documents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE notifications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE documents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE sync_records ENABLE ROW LEVEL SECURITY;
 
 -- ============================================
@@ -818,10 +1217,107 @@ CREATE POLICY "Participants can view messages" ON messages
 
 CREATE POLICY "Participants can send messages" ON messages
   FOR INSERT WITH CHECK (
-    user_id = auth.uid() AND
+    sender_id = auth.uid() AND
     EXISTS (
       SELECT 1 FROM trip_participants
       WHERE trip_participants.trip_id = messages.trip_id
+      AND trip_participants.user_id = auth.uid()
+      AND trip_participants.status = 'ACCEPTED'
+    )
+  );
+
+-- ============================================
+-- TRAVEL LOGISTICS POLICIES
+-- ============================================
+
+-- Flight policies
+CREATE POLICY "Participants can view trip flights" ON flights
+  FOR SELECT USING (
+    EXISTS (
+      SELECT 1 FROM trip_participants
+      WHERE trip_participants.trip_id = flights.trip_id
+      AND trip_participants.user_id = auth.uid()
+      AND trip_participants.status = 'ACCEPTED'
+    )
+  );
+
+CREATE POLICY "Participants can add flights" ON flights
+  FOR INSERT WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM trip_participants
+      WHERE trip_participants.trip_id = flights.trip_id
+      AND trip_participants.user_id = auth.uid()
+      AND trip_participants.status = 'ACCEPTED'
+    )
+  );
+
+CREATE POLICY "Participants can update flights" ON flights
+  FOR UPDATE USING (
+    EXISTS (
+      SELECT 1 FROM trip_participants
+      WHERE trip_participants.trip_id = flights.trip_id
+      AND trip_participants.user_id = auth.uid()
+      AND trip_participants.status = 'ACCEPTED'
+    )
+  );
+
+-- Transportation policies
+CREATE POLICY "Participants can view trip transportation" ON transportation
+  FOR SELECT USING (
+    EXISTS (
+      SELECT 1 FROM trip_participants
+      WHERE trip_participants.trip_id = transportation.trip_id
+      AND trip_participants.user_id = auth.uid()
+      AND trip_participants.status = 'ACCEPTED'
+    )
+  );
+
+CREATE POLICY "Participants can add transportation" ON transportation
+  FOR INSERT WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM trip_participants
+      WHERE trip_participants.trip_id = transportation.trip_id
+      AND trip_participants.user_id = auth.uid()
+      AND trip_participants.status = 'ACCEPTED'
+    )
+  );
+
+CREATE POLICY "Participants can update transportation" ON transportation
+  FOR UPDATE USING (
+    EXISTS (
+      SELECT 1 FROM trip_participants
+      WHERE trip_participants.trip_id = transportation.trip_id
+      AND trip_participants.user_id = auth.uid()
+      AND trip_participants.status = 'ACCEPTED'
+    )
+  );
+
+-- Accommodation policies
+CREATE POLICY "Participants can view trip accommodations" ON accommodations
+  FOR SELECT USING (
+    EXISTS (
+      SELECT 1 FROM trip_participants
+      WHERE trip_participants.trip_id = accommodations.trip_id
+      AND trip_participants.user_id = auth.uid()
+      AND trip_participants.status = 'ACCEPTED'
+    )
+  );
+
+CREATE POLICY "Participants can add accommodations" ON accommodations
+  FOR INSERT WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM trip_participants
+      WHERE trip_participants.trip_id = accommodations.trip_id
+      AND trip_participants.user_id = auth.uid()
+      AND trip_participants.status = 'ACCEPTED'
+    )
+  );
+
+CREATE POLICY "Participants can update accommodations" ON accommodations
+  FOR UPDATE USING (
+    EXISTS (
+      SELECT 1 FROM trip_participants
+      WHERE trip_participants.trip_id = accommodations.trip_id
       AND trip_participants.user_id = auth.uid()
       AND trip_participants.status = 'ACCEPTED'
     )
@@ -878,9 +1374,26 @@ CREATE INDEX idx_notifications_user_unread ON notifications(user_id, is_read) WH
 CREATE INDEX idx_notifications_created ON notifications(created_at DESC);
 
 -- Sync queries
-CREATE INDEX idx_sync_user_device ON sync_records(user_id, device_id);
-CREATE INDEX idx_sync_pending ON sync_records(synced_at) WHERE synced_at IS NULL;
-CREATE INDEX idx_sync_table_record ON sync_records(table_name, record_id);
+CREATE INDEX idx_sync_user ON sync_records(user_id);
+CREATE INDEX idx_sync_entity ON sync_records(entity_type, entity_id);
+CREATE INDEX idx_sync_timestamp ON sync_records(server_timestamp);
+
+-- Travel logistics indexes
+CREATE INDEX idx_flights_trip ON flights(trip_id);
+CREATE INDEX idx_flights_departure_time ON flights(departure_time);
+CREATE INDEX idx_flights_status ON flights(status);
+CREATE INDEX idx_flights_airports ON flights(departure_airport, arrival_airport);
+
+CREATE INDEX idx_transportation_trip ON transportation(trip_id);
+CREATE INDEX idx_transportation_departure_time ON transportation(departure_time);
+CREATE INDEX idx_transportation_type ON transportation(type);
+CREATE INDEX idx_transportation_status ON transportation(status);
+
+CREATE INDEX idx_accommodations_trip ON accommodations(trip_id);
+CREATE INDEX idx_accommodations_dates ON accommodations(check_in_date, check_out_date);
+CREATE INDEX idx_accommodations_type ON accommodations(type);
+CREATE INDEX idx_accommodations_status ON accommodations(status);
+CREATE INDEX idx_accommodations_location ON accommodations(city, country);
 
 -- Full-text search
 CREATE INDEX idx_trips_search ON trips USING gin(to_tsvector('english', name || ' ' || COALESCE(description, '')));
