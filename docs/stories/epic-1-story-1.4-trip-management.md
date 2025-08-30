@@ -1,12 +1,18 @@
-# Story Backend-3.1: Core Trip Management Module
+# Story 1.4: Core Trip Management Implementation
 
 ## Status
-Approved
+Ready for Implementation - DEPENDS ON Authentication Story 1.3
 
 ## Story
 **As a** mobile app user,
-**I want** full CRUD operations for trips with real-time collaboration and caching,
-**so that** I can create, read, update, and sync trip data with other participants in real-time while maintaining offline capabilities.
+**I want** authenticated trip CRUD operations with real-time collaboration,
+**so that** I can securely manage trips with participants while maintaining offline-first capabilities.
+
+## Critical Dependencies
+- **REQUIRES**: Story 1.3 (Authentication) - Trip operations need authenticated users
+- **REQUIRES**: Story 1.2 (Database Infrastructure) - Needs trip tables and relationships
+- **DEPENDS ON**: Story 1.1 (Project Foundation), Story 1.0a (Repository Setup)
+- **ENABLES**: Story 1.5 (Mobile UI Navigation) - UI needs trip data operations
 
 ## Acceptance Criteria
 1. Implement `/api/v2/trips/*` endpoints with Prisma ORM

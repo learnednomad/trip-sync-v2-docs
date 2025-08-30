@@ -419,3 +419,5 @@ When working on features:
 5. Implement tests alongside components
 6. Update translations if needed
 7. Run quality checks before committing
+- all agents should have access to exa,context 7, reftools and firecrawl for documentation, research and best practices especially bmad agents
+- keep a changelog with proper versioning and force updates after every change

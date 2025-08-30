@@ -15,10 +15,16 @@ DONE
 4. TypeScript strict mode enabled with absolute imports (`@/` alias) working correctly
 5. ESLint, Prettier, and Husky pre-commit hooks functioning with project-specific rules
 6. Environment configuration (development, staging, production) validated with proper secret management
-7. Initial app builds successfully on both iOS and Android with Trip Sync branding
-8. VSCode workspace configured with recommended extensions and project snippets
-9. Development documentation updated with project-specific setup instructions
-10. Integration with external services from Story 1.0 verified and working
+7. **CRITICAL**: Offline-first dependencies installed (MMKV, Zustand, TanStack Query) for Story 1.4 compatibility
+8. Initial app builds successfully on both iOS and Android with Trip Sync branding
+9. VSCode workspace configured with recommended extensions and project snippets
+10. Development documentation updated with project-specific setup instructions
+11. Integration with external services from Story 1.0 verified and working
+
+## Critical Dependencies for Future Stories
+- **MMKV (3.1.0)**: Required for Story 1.4 (Offline Architecture) - High-performance local storage
+- **Zustand (5.0.5)**: Required for Story 1.4 (Offline Architecture) - Global state management with persistence
+- **TanStack Query (5.52.1)**: Required for Story 1.4 (Offline Architecture) - Server state with offline support
 
 ## Tasks / Subtasks
 - [ ] Initialize project from Obytes starter template (AC: 1)
@@ -63,7 +69,15 @@ DONE
   - [ ] Set up environment variable TypeScript types
   - [ ] Test environment switching works correctly
 
-- [ ] Set up Trip Sync branding (AC: 7)
+- [ ] **Configure offline-first dependencies (AC: 7) - CRITICAL FOR STORY 1.4**
+  - [ ] Verify React Native MMKV (3.1.0) installation for high-performance storage
+  - [ ] Verify Zustand (5.0.5) installation for offline-capable state management
+  - [ ] Verify TanStack Query (5.52.1) installation for offline-first server state
+  - [ ] Configure MMKV storage initialization and encryption
+  - [ ] Test offline storage capabilities work correctly
+  - [ ] Document offline-first architecture patterns for future development
+
+- [ ] Set up Trip Sync branding (AC: 8)
   - [ ] Replace default app icons with Trip Sync branding
   - [ ] Configure splash screen with Trip Sync logo
   - [ ] Update app display name and bundle identifiers

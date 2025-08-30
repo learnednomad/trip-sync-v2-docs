@@ -1,20 +1,25 @@
-# Story Backend-2.1: Hono API Framework & Authentication Module
+# Story 1.3: Authentication System Implementation
 
 ## Status
-Complete - Enhanced with Advanced Security Features
+Ready for Implementation - DEPENDS ON Database Story 1.2
 
 ## Story
 **As a** backend developer,
-**I want** a Hono API application with comprehensive middleware stack and Supabase Auth integration for authentication endpoints,
-**so that** the mobile app can securely authenticate users and access protected API endpoints with proper session management.
+**I want** authentication system with Supabase Auth integration and API endpoints,
+**so that** mobile users can securely register, login, and access protected features with proper session management.
+
+## Critical Dependencies
+- **REQUIRES**: Story 1.2 (Database Infrastructure) - MUST be completed first
+- **DEPENDS ON**: Story 1.1 (Project Foundation), Story 1.0a (Repository Setup)
+- **ENABLES**: Story 1.4 (Trip Management), Story 1.5 (UI Navigation) - protected features
 
 ## Acceptance Criteria
-1. Set up Hono application with TypeScript
-2. Implement global middleware (CORS, security headers, logging)
-3. Create `/api/v2/auth/*` endpoints (login, logout, refresh, verify)
-4. Integrate Supabase Auth with JWT token validation
-5. Implement auth middleware for protected routes
-6. Set up error handling and monitoring
+1. Implement authentication endpoints using existing database schema
+2. Configure Supabase Auth with user table integration
+3. Create JWT token validation and middleware
+4. Implement session management with secure storage
+5. Add authentication error handling and monitoring
+6. Test authentication flow with database integration
 
 ## Tasks / Subtasks
 - [x] Hono Application Foundation Setup (AC: 1)

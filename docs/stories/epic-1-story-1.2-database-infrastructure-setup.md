@@ -1,20 +1,25 @@
-# Story Backend-1.1: Supabase Infrastructure & Database Setup
+# Story 1.2: Database Infrastructure & Schema Setup
 
 ## Status
-Ready for Review
+Ready for Review - PRIORITY: Must Complete Before Authentication
 
 ## Story
 **As a** backend developer,
-**I want** Supabase infrastructure configured with Prisma ORM, authentication providers, and secure database schema,
-**so that** the mobile app can connect to a fully functional backend with user authentication and data persistence capabilities.
+**I want** database infrastructure and schema established with Prisma ORM and core tables,
+**so that** authentication and all subsequent features have the required data foundation to operate correctly.
+
+## Critical Dependencies
+- **MUST BE COMPLETED BEFORE**: Story 1.3 (Authentication) - Auth requires user tables to exist
+- **DEPENDS ON**: Story 1.0a (Repository Setup), Story 1.1 (Project Foundation)
+- **ENABLES**: All subsequent stories that require data persistence
 
 ## Acceptance Criteria
 1. Initialize Supabase project with proper environment configuration
-2. Set up Prisma with PostgreSQL connection
-3. Implement core database schema (users, trips, trip_participants)
-4. Configure RLS policies for secure data access
-5. Set up authentication providers (email/password, OAuth)
-6. Configure Supabase Storage for file uploads
+2. Set up Prisma with PostgreSQL connection and core schema
+3. Implement database tables (users, trips, trip_participants) with proper relationships
+4. Configure Row-Level Security (RLS) policies for data access control
+5. Configure Supabase Storage buckets for file management
+6. Create database migration and seeding scripts
 
 ## Tasks / Subtasks
 - [x] Initialize Supabase Project Setup (AC: 1)
